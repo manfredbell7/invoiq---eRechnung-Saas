@@ -288,7 +288,7 @@ const ddmm = (d) => { const s = dat(d); return s.length === 8 ? s.slice(6, 8) + 
 const q = (s) => `"${String(s ?? '').replace(/"/g, '')}"`;
 const amt = (n) => (parseFloat(n) || 0).toFixed(2).replace('.', ',');
 
-export function buildDatevExtf(entries, { frame = 'skr03', fromDate, toDate, orgName = '' } = {}) {
+export function buildDatevExtf(entries, { frame = 'skr03', fromDate, toDate, orgName = '', beraterNr = '', mandantNr = '' } = {}) {
   const now = new Date();
   const ts = now.toISOString().replace(/[-:TZ.]/g, '').slice(0, 17).padEnd(17, '0');
   const wjBegin = `${(fromDate || now.toISOString()).slice(0, 4)}0101`;
@@ -296,8 +296,8 @@ export function buildDatevExtf(entries, { frame = 'skr03', fromDate, toDate, org
   // Headerzeile nach DATEV-Format-Standard (EXTF, Version 700, Kategorie 21 = Buchungsstapel)
   const header = [
     q('EXTF'), 700, 21, q('Buchungsstapel'), 12,
-    ts, '', '', '', '',
-    '', '', wjBegin, 4,
+    ts, '', '', q('invoiq'), '',
+    beraterNr || '', mandantNr || '', wjBegin, 4,
     dat(fromDate) || wjBegin, dat(toDate) || dat(now.toISOString().slice(0, 10)),
     q(`invoiq ${orgName}`.trim()), '', 1, 0, 0,
     q('EUR'),
@@ -310,13 +310,44 @@ export function buildDatevExtf(entries, { frame = 'skr03', fromDate, toDate, org
     'KOST1 - Kostenstelle',
   ].join(';');
 
+  // DATEV-Automatikkonten (Erlöse/Wareneingang 19 % bzw. 7 %) rechnen die
+  // Steuer beim Import selbst heraus. Dort muss der BRUTTO-Betrag stehen und
+  // die separate USt-/Vorsteuer-Zeile entfällt — sonst bucht DATEV die Steuer
+  // doppelt. Auf Nicht-Automatikkonten bleibt die Steuerzeile erhalten.
+  const f = ACCOUNT_FRAMES.includes(frame) ? frame : 'skr03';
+  const autoPartner = {
+    [accountNumber('UST_19', f)]: accountNumber('ERLOES_19', f),
+    [accountNumber('UST_7', f)]: accountNumber('ERLOES_7', f),
+    [accountNumber('VORSTEUER_19', f)]: accountNumber('WARENEINGANG_19', f),
+    [accountNumber('VORSTEUER_7', f)]: accountNumber('WARENEINGANG_7', f),
+  };
+  const foldTaxIntoAutoAccounts = (lines) => {
+    const out = lines.map(l => ({ ...l }));
+    for (let i = out.length - 1; i >= 0; i--) {
+      const tax = out[i];
+      const partnerNo = autoPartner[String(tax.account)];
+      if (!partnerNo) continue;
+      const side = (parseFloat(tax.debit) || 0) > 0 ? 'debit' : 'credit';
+      const partner = out.find(l => String(l.account) === partnerNo && (parseFloat(l[side]) || 0) > 0
+        && (!tax.tax_code || !l.tax_code || l.tax_code === tax.tax_code));
+      if (!partner) continue;
+      partner[side] = round2((parseFloat(partner[side]) || 0) + (parseFloat(tax[side]) || 0));
+      out.splice(i, 1);
+    }
+    return out;
+  };
+
   const rows = [];
   for (const entry of entries) {
-    const lines = entry.lines || [];
+    const lines = foldTaxIntoAutoAccounts(entry.lines || []);
     if (!lines.length) continue;
     // Gegenkonto = Konto der betragsgrößten Zeile (typisch Debitor/Kreditor)
+    // Bei Gleichstand (z. B. nach dem Brutto-Zusammenfassen) Debitor/Kreditor
+    // bzw. Geldkonto als Gegenkonto bevorzugen.
+    const prefer = new Set(['FORDERUNGEN', 'VERBINDLICHKEITEN', 'BANK', 'KASSE'].map(k => accountNumber(k, f)));
+    const size = (l) => Math.max(parseFloat(l.debit) || 0, parseFloat(l.credit) || 0);
     const anchor = [...lines].sort((a, b) =>
-      (Math.max(b.debit || 0, b.credit || 0)) - (Math.max(a.debit || 0, a.credit || 0)))[0];
+      (size(b) - size(a)) || ((prefer.has(String(b.account)) ? 1 : 0) - (prefer.has(String(a.account)) ? 1 : 0)))[0];
     for (const l of lines) {
       if (l === anchor) continue;
       const amount = Math.max(parseFloat(l.debit) || 0, parseFloat(l.credit) || 0);

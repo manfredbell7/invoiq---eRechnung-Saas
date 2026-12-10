@@ -56,6 +56,8 @@ function normalize(invoice, org = {}) {
     number: invoice.invoice_number || '—',
     date: de(invoice.invoice_date || invoice.created_at),
     due: invoice.due_date ? de(invoice.due_date) : null,
+    // § 14 Abs. 4 Nr. 6 UStG: Leistungsdatum; Default = Rechnungsdatum (wie BT-72 im XML)
+    delivery: de(invoice.delivery_date || invoice.invoice_date || invoice.created_at),
     reference: invoice.reference || null,
     relatedNumber: invoice.related_invoice_number || null,
     notes: invoice.notes || null,
@@ -72,7 +74,7 @@ function normalize(invoice, org = {}) {
       city: [org.zip, invoice.seller_city || org.city].filter(Boolean).join(' '),
       vatId: invoice.seller_vat_id || org.vat_id || '',
       taxNumber: org.tax_number || '',
-      iban: (invoice.seller_iban || org.iban || '').replace(/(.{4})/g, '$1 ').trim(),
+      iban: (invoice.seller_iban || org.iban || '').replace(/\s+/g, '').replace(/(.{4})/g, '$1 ').trim(),
       bic: org.bic || '',
       bank: org.bank_name || '',
       registerNumber: org.register_number || '',
@@ -215,6 +217,7 @@ async function renderProfessional(invoice, org, embedFile) {
     const info = [
       ['Rechnungsnummer', d.number],
       ['Rechnungsdatum', d.date],
+      ['Leistungsdatum', d.delivery],
       ...(d.due ? [['Zahlbar bis', d.due]] : []),
       ...(d.relatedNumber ? [[d.kind === 'cancellation' ? 'Storno zu' : 'Korrektur zu', d.relatedNumber]] : []),
       ...(d.reference ? [['Referenz', d.reference]] : []),

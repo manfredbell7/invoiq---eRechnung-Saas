@@ -4119,7 +4119,7 @@ function SettingsScreen({user,org,notify,initialTab}){
                     const missing=checks.filter(([,ok])=>!ok).length;
                     return(
                       <div>
-                        <div style={{fontSize:11.5,fontWeight:700,color:missing?T.amber:T.green,marginBottom:8}}>{missing?`Stammdaten-Check: ${missing} Angabe${missing>1?'n':''} fehlt noch`:'Stammdaten-Check: vollständig ✓ — jede Rechnung erfüllt die Verkäufer-Pflichtfelder'}</div>
+                        <div style={{fontSize:11.5,fontWeight:700,color:missing?T.amber:T.green,marginBottom:8}}>{missing?`Stammdaten-Check: ${missing} Angabe${missing>1?'n fehlen':' fehlt'} noch`:'Stammdaten-Check: vollständig ✓ — jede Rechnung erfüllt die Verkäufer-Pflichtfelder'}</div>
                         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:6}}>
                           {checks.map(([label,ok])=>(
                             <div key={label} style={{display:'flex',alignItems:'center',gap:7,fontSize:12,color:ok?T.textSecondary:T.amber}}>

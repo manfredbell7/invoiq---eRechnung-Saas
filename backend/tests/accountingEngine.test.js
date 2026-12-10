@@ -144,10 +144,26 @@ test('DATEV-EXTF: Header, Spalten und balancierte Stapelzeilen', () => {
   const rows = csv.trim().split('\r\n');
   assert.ok(rows[0].startsWith('"EXTF";700;21;"Buchungsstapel"'));
   assert.ok(rows[1].startsWith('Umsatz (ohne Soll/Haben-Kz);Soll/Haben-Kennzeichen'));
-  assert.equal(rows.length, 4);                       // Header + Spalten + 2 Zeilen (Anker=Debitor)
-  assert.ok(rows[2].includes('100,00'));
+  // 8400 ist DATEV-Automatikkonto: brutto 119 in EINER Zeile, keine separate
+  // USt-Zeile (sonst rechnet DATEV die Steuer doppelt)
+  assert.equal(rows.length, 3);
+  assert.ok(rows[2].startsWith('119,00;"H"'));
   assert.ok(rows[2].includes(';8400;1400;'));         // Konto;Gegenkonto
-  assert.ok(rows[2].includes('"H"'));                 // Erlös steht im Haben
   assert.ok(rows[2].includes(';0107;'));              // Belegdatum TTMM
-  assert.ok(rows[3].includes('19,00'));
+  assert.ok(!csv.includes(';1776;'));
+});
+
+test('DATEV-EXTF: Steuerzeile bleibt bei Nicht-Automatikkonto erhalten', () => {
+  const csv = buildDatevExtf([{
+    entry_no: 2, entry_date: '2026-07-02', doc_ref: 'ER-1',
+    lines: [
+      { account: '4930', debit: 100, credit: 0, label: 'Bürobedarf' },
+      { account: '1576', debit: 19, credit: 0, label: 'VSt 19%' },
+      { account: '1600', debit: 0, credit: 119, label: 'Kreditor' },
+    ],
+  }], { frame: 'skr03' });
+  const rows = csv.trim().split('\r\n');
+  assert.equal(rows.length, 4);
+  assert.ok(rows[2].startsWith('100,00;"S"') && rows[2].includes(';4930;1600;'));
+  assert.ok(rows[3].startsWith('19,00;"S"') && rows[3].includes(';1576;1600;'));
 });
