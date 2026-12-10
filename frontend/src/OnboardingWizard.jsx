@@ -19,8 +19,8 @@ const C = {
   bg:        "#F7F6F2",   // Papier
   text:      "#0F1729",
   textMid:   "#3B4256",
-  textMuted: "#6B7080",
-  textLight: "#9A9DA8",
+  textMuted: "#5E6373",
+  textLight: "#767A88",
   border:    "#E7E4DC",
   borderMid: "#D6D2C6",
   accentPale:"#EBEFFC",
