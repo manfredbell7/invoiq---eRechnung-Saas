@@ -7,6 +7,7 @@
 // GET  /v1/inbound/datev-export — DATEV CSV Export
 
 import { authMiddleware } from '../../middleware/auth.js';
+import { buildInvoiceDatevCsv } from '../../services/datevInvoiceExport.js';
 import { supabase } from '../../config/database.js';
 import { db } from '../../config/db.js';
 import { renderInvoicePDF } from '../../services/pdfRenderer.js';
@@ -295,17 +296,10 @@ export async function inboundRoutes(fastify) {
     if (from) q = q.gte('created_at', from);
     if (to)   q = q.lte('created_at', to + 'T23:59:59Z');
     const { data } = await q;
-    const HEADER = 'Umsatz (ohne Soll/Haben-Kz);Soll/Haben-Kennzeichen;WKZ Umsatz;Kurs;Basis-Umsatz;WKZ Basis-Umsatz;Konto;Gegenkonto (ohne BU-Schlüssel);BU-Schlüssel;Belegdatum;Belegfeld 1;Buchungstext\n';
-    const rows = (data || []).map(inv => {
-      const d  = new Date(inv.created_at);
-      const bd = `${String(d.getDate()).padStart(2,'0')}${String(d.getMonth()+1).padStart(2,'0')}`;
-      const amt = String(parseFloat(inv.amount || 0).toFixed(2)).replace('.', ',');
-      const text = `${inv.seller_name || ''} ${inv.invoice_number || ''}`.slice(0, 60);
-      return `${amt};H;EUR;;;1600;1200;;${bd};${inv.invoice_number || ''};${text}`;
-    }).join('\n');
+    const csv = buildInvoiceDatevCsv(data || [], { direction: 'inbound', frame: req.query?.frame, orgName: req.org?.name || '' });
     reply.header('Content-Type', 'text/csv; charset=utf-8');
-    reply.header('Content-Disposition', `attachment; filename="DATEV_Eingang_${new Date().toISOString().slice(0,10)}.csv"`);
-    return reply.send(HEADER + rows);
+    reply.header('Content-Disposition', `attachment; filename="EXTF_Eingangsrechnungen_${new Date().toISOString().slice(0,10)}.csv"`);
+    return reply.send(csv);
   });
 }
 

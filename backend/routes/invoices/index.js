@@ -1,5 +1,6 @@
 // src/routes/invoices/index.js
 import { db } from '../../config/db.js';
+import { buildInvoiceDatevCsv } from '../../services/datevInvoiceExport.js';
 import { supabase } from '../../config/database.js';
 import { authMiddleware, checkDocLimit } from '../../middleware/auth.js';
 import { generateXML, validateEN16931, hashXML, parseInboundXML } from '../../services/xmlEngine.js';
@@ -590,10 +591,10 @@ export async function invoiceRoutes(fastify) {
   fastify.get('/:id/datev', { preHandler: authMiddleware }, async (req, reply) => {
     const invoice = await db.findInvoiceById(req.params.id, req.org.id);
     if (!invoice) return reply.code(404).send({ error: 'Rechnung nicht gefunden' });
-    const csv = buildDatevRow(invoice);
+    const csv = buildInvoiceDatevCsv([invoice], { frame: req.query?.frame, orgName: req.org?.name || '' });
     reply.header('Content-Type', 'text/csv; charset=utf-8');
-    reply.header('Content-Disposition', `attachment; filename="DATEV_${invoice.invoice_number}.csv"`);
-    return reply.send(DATEV_HEADER + csv);
+    reply.header('Content-Disposition', `attachment; filename="EXTF_${invoice.invoice_number}.csv"`);
+    return reply.send(csv);
   });
 
 
@@ -793,23 +794,13 @@ function sanitizeInvoice(inv) {
       if (to && inv.invoice_date > to) return false;
       return true;
     });
-    const HEADER = 'Umsatz (ohne Soll/Haben-Kz);Soll/Haben-Kennzeichen;WKZ Umsatz;Kurs;Basis-Umsatz;WKZ Basis-Umsatz;Konto;Gegenkonto (ohne BU-Schlüssel);BU-Schlüssel;Belegdatum;Belegfeld 1;Buchungstext\n';
-    const rows = filtered.map(buildDatevRow).join('\n');
+    // Nur festgeschriebene Ausgangsrechnungen exportieren (keine Entwürfe/Stornos)
+    const exportable = filtered.filter(inv => inv.direction !== 'inbound'
+      && !['draft', 'deleted', 'cancelled', 'storniert', 'error'].includes(inv.status));
+    const csv = buildInvoiceDatevCsv(exportable, { frame: req.query?.frame, from, to, orgName: req.org?.name || '' });
     reply.header('Content-Type', 'text/csv; charset=utf-8');
-    reply.header('Content-Disposition', `attachment; filename="DATEV_${new Date().toISOString().slice(0,10)}.csv"`);
-    return reply.send(HEADER + rows);
+    reply.header('Content-Disposition', `attachment; filename="EXTF_Ausgangsrechnungen_${new Date().toISOString().slice(0,10)}.csv"`);
+    return reply.send(csv);
   });
 }
 
-// ── DATEV HELPERS ─────────────────────────────────────────────
-const DATEV_HEADER = 'Umsatz (ohne Soll/Haben-Kz);Soll/Haben-Kennzeichen;WKZ Umsatz;Kurs;Basis-Umsatz;WKZ Basis-Umsatz;Konto;Gegenkonto (ohne BU-Schlüssel);BU-Schlüssel;Belegdatum;Belegfeld 1;Buchungstext\n';
-
-function buildDatevRow(inv) {
-  const date = new Date(inv.invoice_date);
-  const belegdatum = `${String(date.getDate()).padStart(2,'0')}${String(date.getMonth()+1).padStart(2,'0')}`;
-  const sh = inv.direction === 'inbound' ? 'H' : 'S';
-  const konto = inv.direction === 'inbound' ? '1600' : '8400';
-  const amount = String(parseFloat(inv.amount_gross || 0).toFixed(2)).replace('.', ',');
-  const text = `${inv.direction === 'inbound' ? inv.seller_name : inv.buyer_name} ${inv.invoice_number}`.slice(0, 60);
-  return `${amount};${sh};EUR;;;${konto};1200;;${belegdatum};${inv.invoice_number};${text}\n`;
-}
