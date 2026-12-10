@@ -8,7 +8,7 @@
 
 <!-- PWA -->
 <link rel="manifest" href="/manifest.json" />
-<meta name="theme-color" content="#F7F6F2" />
+<meta name="theme-color" content="#0F1729" />
 
 <!-- iOS PWA Support -->
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -30,26 +30,25 @@
 <div id="root"></div>
 <script type="module" src="/src/main.jsx"></script>
 <script>
-  // SERVICE WORKER KILL-SWITCH
-  // Entfernt jeden zuvor installierten Service Worker und löscht alle Caches.
-  // Notwendig damit veraltete JS-Bundles nicht mehr ausgeliefert werden.
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.getRegistrations().then((regs) => {
-      let hadSW = regs.length > 0;
-      Promise.all(regs.map((r) => r.unregister())).then(() => {
-        if ('caches' in window) {
-          caches.keys().then((keys) => {
-            Promise.all(keys.map((k) => caches.delete(k))).then(() => {
-              // Wenn ein alter SW aktiv war: einmal hart neu laden, damit
-              // das frische Bundle direkt vom Netzwerk kommt.
-              if (hadSW) window.location.reload();
-            });
+  // SERVICE WORKER: Offline-Fähigkeit + Installierbarkeit (PWA).
+  // Nicht in der nativen App (Capacitor) – dort liefert die App-Hülle die Dateien.
+  if ('serviceWorker' in navigator && !window.Capacitor) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((reg) => {
+        // Bei neuem Deploy: neue Version sofort aktivieren
+        reg.addEventListener('updatefound', () => {
+          const sw = reg.installing;
+          if (sw) sw.addEventListener('statechange', () => {
+            if (sw.state === 'installed' && navigator.serviceWorker.controller) sw.postMessage('SKIP_WAITING');
           });
-        } else if (hadSW) {
-          window.location.reload();
-        }
+        });
+      }).catch(() => {});
+      // Einmaliger Reload, wenn eine neue Version die Kontrolle übernimmt
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (reloaded) return; reloaded = true; window.location.reload();
       });
-    }).catch(() => {});
+    });
   }
 </script>
 </body>

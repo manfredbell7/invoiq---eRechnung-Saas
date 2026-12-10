@@ -1,0 +1,10 @@
+{
+  "appId": "de.invoiq.app",
+  "appName": "invoiq",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 800, "backgroundColor": "#0F1729", "showSpinner": false },
+    "StatusBar": { "style": "DARK", "backgroundColor": "#0F1729" }
+  }
+}

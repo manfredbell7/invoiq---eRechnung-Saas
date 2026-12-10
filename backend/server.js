@@ -47,6 +47,9 @@ export async function buildServer() {
         'https://www.invoiq.de',
         'https://invoiq.fr',
         'https://www.invoiq.fr',
+        // Native App (Capacitor): iOS und Android
+        'capacitor://localhost',
+        'https://localhost',
         process.env.FRONTEND_URL,
         'http://localhost:5173',
         'http://localhost:3000',

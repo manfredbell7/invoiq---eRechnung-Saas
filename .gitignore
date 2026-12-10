@@ -7,3 +7,7 @@ build/
 *.log
 lib/mustang.jar
 coverage/
+
+# Capacitor
+frontend/android/app/src/main/assets/public
+frontend/ios/App/App/public
