@@ -1,66 +1,52 @@
-// invoiq Service Worker — Network-First (verhindert veraltete Bundles)
-// Cache-Name mit Datum: ändert sich bei jedem Deploy, alte Caches werden gelöscht.
-const CACHE = 'invoiq-2026-07-19-v3';
+// invoiq Service Worker — Network-First für App-Code, Cache-First für statische Dateien.
+// Version bei Bedarf erhöhen; alte Caches werden beim Aktivieren gelöscht.
+const CACHE = 'invoiq-v4';
+const PRECACHE = ['/', '/offline.html', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
 
-// Install: sofort aktivieren, nicht auf alten SW warten
 self.addEventListener('install', (e) => {
-  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
 });
 
-// Activate: ALLE alten Caches löschen + sofort Kontrolle übernehmen
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
-self.addEventListener('fetch', (e) => {
-  const url = new URL(e.request.url);
+self.addEventListener('message', (e) => { if (e.data === 'SKIP_WAITING') self.skipWaiting(); });
 
-  // API-Calls + Nicht-GET: immer Netzwerk, nie cachen
-      if (url.pathname.startsWith('/v1/') || url.hostname.includes('api.invoiq.de') || e.request.method !== 'GET') {
-    return; // Browser-Standard
+const put = (req, res) => {
+  if (res && res.status === 200 && res.type === 'basic') {
+    const clone = res.clone();
+    caches.open(CACHE).then((c) => c.put(req, clone));
   }
+  return res;
+};
 
-  // Nur eigene Origin behandeln
-  if (url.origin !== self.location.origin) return;
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  const url = new URL(req.url);
 
-  // HTML-Navigationen + JS/CSS: NETWORK-FIRST
-  // So kommt nach jedem Deploy sofort das neue Bundle an.
-  const isAsset = e.request.mode === 'navigate'
-    || url.pathname.endsWith('.html')
-    || url.pathname.endsWith('.js')
-    || url.pathname.endsWith('.css')
-    || url.pathname === '/';
+  // API, fremde Origins und Nicht-GET: nie cachen (Rechnungs- und Kundendaten bleiben aus dem Cache)
+  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/v1/') || url.pathname.startsWith('/api/')) return;
 
-  if (isAsset) {
+  // Seitenaufrufe: Netzwerk zuerst, offline die zuletzt geladene App oder die Offline-Seite
+  if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(e.request)
-        .then((res) => {
-          // frische Version cachen (nur als Offline-Reserve)
-          if (res && res.status === 200) {
-            const clone = res.clone();
-            caches.open(CACHE).then((c) => c.put(e.request, clone));
-          }
-          return res;
-        })
-        .catch(() => caches.match(e.request).then((c) => c || caches.match('/index.html')))
+      fetch(req).then((res) => put('/', res))
+        .catch(() => caches.match('/').then((c) => c || caches.match('/offline.html')))
     );
     return;
   }
 
-  // Sonstige statische Dateien (Bilder, Fonts, Icons): Cache-First (ändern sich selten)
-  e.respondWith(
-    caches.match(e.request).then((cached) =>
-      cached || fetch(e.request).then((res) => {
-        if (res && res.status === 200) {
-          const clone = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, clone));
-        }
-        return res;
-      })
-    )
-  );
+  // JS/CSS: Netzwerk zuerst, damit neue Deploys sofort ankommen
+  if (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) {
+    e.respondWith(fetch(req).then((res) => put(req, res)).catch(() => caches.match(req)));
+    return;
+  }
+
+  // Bilder, Fonts, Icons: Cache zuerst
+  e.respondWith(caches.match(req).then((c) => c || fetch(req).then((res) => put(req, res))));
 });
