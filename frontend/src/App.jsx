@@ -26,7 +26,7 @@ const api={
   async req(method,path,body){
     const headers={"Content-Type":"application/json"};
     if(this._token)headers["Authorization"]=`Bearer ${this._token}`;
-    try{const res=await fetch(`${API_BASE}${path}`,{method,headers,body:body?JSON.stringify(body):undefined});const data=await res.json();if(!res.ok)throw new Error(data.error||`HTTP ${res.status}`);return data;}
+    try{const res=await fetch(`${API_BASE}${path}`,{method,headers,body:body?JSON.stringify(body):undefined});const data=await res.json();if(!res.ok){const e=new Error(data.error||`HTTP ${res.status}`);e.status=res.status;e.validation=data.validation||null;throw e;}return data;}
     catch(err){if(err.message.includes("fetch"))throw new Error("");throw err;}
   },
   get:(p)=>api.req("GET",p),post:(p,b)=>api.req("POST",p,b),patch:(p,b)=>api.req("PATCH",p,b),del:(p)=>api.req("DELETE",p),
@@ -1494,7 +1494,7 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
     try{const d=await api.get(`/invoices/${inv.id}/audit`);setAuditLogs(d.logs||[]);}
     catch(e){setAuditLogs([]);}
   };
-  const[generating,setGenerating]=useState(false);const[xml,setXml]=useState(null);
+  const[generating,setGenerating]=useState(false);const[xml,setXml]=useState(null);const[valErrors,setValErrors]=useState(null);
   const[fieldErrors,setFieldErrors]=useState({});
   const[saving,setSaving]=useState(false);
   const[form,setForm]=useState({invoice_number:`INV-${new Date().getFullYear()}-${String(Math.floor(Math.random()*900)+100)}`,invoice_date:new Date().toISOString().split("T")[0],due_date:new Date(Date.now()+30*86400000).toISOString().split("T")[0],format:"xrechnung",template:"modern",delivery_method:"email",seller_name : "",_orgLoaded:false,seller_vat_id:"",seller_address:"",seller_city:"",buyer_name:"",buyer_address:"",buyer_zip:"",buyer_city:"",buyer_country:"DE",buyer_email:"",line_items:[{description:"",quantity:1,unit_price:0,vat_rate:19}]});
@@ -1550,6 +1550,7 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
     if(Object.keys(errors).length>0){setFieldErrors(errors);notify("Bitte alle Pflichtfelder ausfüllen","error");return;}
     if(net<=0){notify("Betrag muss größer als 0 sein","error");return;}
     setFieldErrors({});
+    setValErrors(null);
     setGenerating(true);
     try{
       const inv=await api.createInvoice({...form, seller_name: form.seller_name||(await api.getOrgSettings().catch(()=>({}))).name||''});
@@ -1558,7 +1559,7 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
       notify("E-Rechnung erzeugt · EN 16931 geprüft","success");
       load();
            setView('list');
-    }catch(e){const msg=e.message.includes("erreichbar")?"Server nicht erreichbar – Railway startet, bitte 30 Sek. warten und erneut versuchen":e.message.includes("401")?"Nicht autorisiert – bitte neu einloggen":e.message.includes("400")?"Ungültige Rechnungsdaten – bitte Felder prüfen":e.message.includes("500")?"Serverfehler – Railway Logs prüfen":e.message.includes("seller")||e.message.includes("buyer")||e.message.includes("required")?"Pflichtfeld fehlt – Absender und Empfänger müssen ausgefüllt sein":e.message;notify(msg,"error");}
+    }catch(e){if(e.validation&&Array.isArray(e.validation.errors)&&e.validation.errors.length){setValErrors(e.validation);notify(`EN 16931: ${e.validation.errors.length} Fehler – Details unten`,"error");setGenerating(false);return;}const msg=e.message.includes("erreichbar")?"Server nicht erreichbar – Railway startet, bitte 30 Sek. warten und erneut versuchen":e.message.includes("401")?"Nicht autorisiert – bitte neu einloggen":e.message.includes("400")?"Ungültige Rechnungsdaten – bitte Felder prüfen":e.message.includes("500")?"Serverfehler – Railway Logs prüfen":e.message.includes("seller")||e.message.includes("buyer")||e.message.includes("required")?"Pflichtfeld fehlt – Absender und Empfänger müssen ausgefüllt sein":e.message;notify(msg,"error");}
     setGenerating(false);
   };
   const saveDraft=async()=>{
@@ -1664,6 +1665,11 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
       <button className="btn btn-ghost" style={{fontSize:13.5,padding:"10px 20px"}} onClick={saveDraft} disabled={saving||generating}>{saving?<><Spinner size={14}/>&nbsp;Speichert...</>:"Als Entwurf speichern"}</button>
       <button className="btn btn-primary" style={{fontSize:13.5,padding:"10px 24px"}} onClick={generate} disabled={generating||saving}>{generating?<><Spinner color="#fff" size={14}/>&nbsp;Wird generiert...</>:"Prüfen & erzeugen"}</button>
     </div>
+    {valErrors&&<div className="card fi" role="alert" style={{padding:"16px 20px",marginBottom:16,borderColor:"#F2B8B5",background:"#FEF3F2"}}>
+      <div style={{fontWeight:600,fontSize:14,color:"#B42318",marginBottom:8}}>EN 16931-Prüfung nicht bestanden – {valErrors.errors.length} {valErrors.errors.length===1?"Fehler":"Fehler"} beheben:</div>
+      <ul style={{margin:0,paddingLeft:18,fontSize:13,lineHeight:1.6,color:"#7A271A"}}>{valErrors.errors.map((er,i)=><li key={i}><code style={{fontSize:12}}>{er.code}</code> {er.msg}</li>)}</ul>
+      {Array.isArray(valErrors.warnings)&&valErrors.warnings.length>0&&<div style={{marginTop:10,fontSize:12.5,color:"#6B5B00"}}>Hinweise: {valErrors.warnings.map(w=>w.msg).join(" · ")}</div>}
+    </div>}
     {xml&&<div className="card fi" style={{padding:20}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
         <div style={{display:"flex",gap:7}}><span className="badge badge-green">✓ EN 16931</span><span className="badge badge-green">GoBD ✓</span><span style={{fontSize:12.5,color:T.textMuted,fontFamily:F.mono}}>{xml.number}</span></div>
@@ -5146,7 +5152,12 @@ const[mode,setMode]=useState(()=>{const p=window.location.pathname;return(p==='/
 
   useEffect(()=>{
     const token=typeof localStorage!=="undefined"&&localStorage.getItem("invoiq_token");
-    if(token){api.setToken(token);api.me().then(d=>{setUser(d.user);setOrg(d.org);setScreen("app");}).catch(()=>{if(typeof localStorage!=="undefined")localStorage.removeItem("invoiq_token");api.setToken(null);setScreen("landing");});}
+    if(token){api.setToken(token);api.me().then(d=>{setUser(d.user);setOrg(d.org);setScreen("app");}).catch((e)=>{
+      // Nur bei abgelaufener/ungültiger Sitzung (401/403) abmelden. Bei fehlender
+      // Verbindung (z. B. offline gestartete PWA) bleibt das Token erhalten.
+      if(e&&(e.status===401||e.status===403)){if(typeof localStorage!=="undefined")localStorage.removeItem("invoiq_token");api.setToken(null);}
+      else notify("Keine Verbindung zum Server – bitte Internetverbindung prüfen","error");
+      setScreen("landing");});}
     else if(screen==="loading"){setScreen("landing");}
   },[]);
 
