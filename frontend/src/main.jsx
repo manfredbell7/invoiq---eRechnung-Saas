@@ -23,16 +23,16 @@ class ErrorBoundary extends Component {
         }}>
           <div style={{ textAlign: 'center', maxWidth: 480, padding: '0 24px' }}>
             <div style={{ fontSize: 48, marginBottom: 16 }}>⚠️</div>
-            <h2 style={{ color: '#0A2540', fontSize: 24, fontWeight: 700, marginBottom: 8 }}>
+            <h2 style={{ color: '#0B1533', fontSize: 24, fontWeight: 700, marginBottom: 8 }}>
               Etwas ist schiefgelaufen
             </h2>
-            <p style={{ color: '#697386', fontSize: 15, marginBottom: 24, lineHeight: 1.6 }}>
+            <p style={{ color: '#58647F', fontSize: 15, marginBottom: 24, lineHeight: 1.6 }}>
               Die App hat einen unerwarteten Fehler festgestellt. Bitte laden Sie die Seite neu.
             </p>
             <button
               onClick={() => { this.setState({ hasError: false }); window.location.reload(); }}
               style={{
-                background: '#635BFF', color: '#fff', border: 'none',
+                background: '#1F5BF5', color: '#fff', border: 'none',
                 borderRadius: 8, padding: '12px 24px', fontSize: 15,
                 fontWeight: 600, cursor: 'pointer'
               }}

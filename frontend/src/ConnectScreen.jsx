@@ -37,15 +37,15 @@ const CATEGORIES = ["Alle","Enterprise","Mittelstand","Deutsche ERP","KMU","Univ
 
 // CSS tokens (consistent with main app)
 const C = {
-  navy:"#08122A", navyMid:"#0E1E42", navyLite:"#1A3A7C",
-  white:"#FFFFFF", bg:"#F4F6FA", bgAlt:"#EBEEf5",
-  text:"#08122A", textMuted:"#6B7FA8", textLight:"#9AAAC8",
-  border:"#DDE3F0", borderMid:"#C8D0E8", accentPale:"#EBF0FB",
+  navy:"#0B1533", navyMid:"#16234D", navyLite:"#1F5BF5",
+  white:"#FFFFFF", bg:"#F4F7FC", bgAlt:"#E9EEF7",
+  text:"#0B1533", textMuted:"#58647F", textLight:"#647089",
+  border:"#DDE4F0", borderMid:"#BECADF", accentPale:"#EBF1FF",
   green:"#0A6640", greenBg:"#EDFAF3", greenBdr:"#86EFAC",
   amber:"#92400E", amberBg:"#FFFBEB", amberBdr:"#FDE68A",
   red:"#B91C1C", redBg:"#FEF2F2", redBdr:"#FECACA",
 };
-const F = { d:"'Fraunces', Georgia, serif", u:"'DM Sans', system-ui, sans-serif" };
+const F = { d:"'Newsreader', Georgia, serif", u:"'Geist', system-ui, sans-serif" };
 
 export function ConnectScreen({ notify }) {
   const [cat, setCat]         = useState("Alle");
