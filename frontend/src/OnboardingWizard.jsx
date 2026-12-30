@@ -11,22 +11,22 @@ const API_BASE = (import.meta?.env?.VITE_API_URL) || "https://api.invoiq.de/v1";
 
 // Farben & Schriften folgen dem zentralen invoiq-Designsystem (src/theme.js)
 const C = {
-  navy:      "#0F1729",   // Tinte
-  navyMid:   "#1C2438",
-  navyLite:  "#2D4FD6",   // Kobalt (Akzent)
-  navyPale:  "#1F3AAE",
+  navy:      "#0B1533",   // Tinte
+  navyMid:   "#16234D",
+  navyLite:  "#1F5BF5",   // Saphir (Akzent)
+  navyPale:  "#143FB4",
   white:     "#FFFFFF",
-  bg:        "#F7F6F2",   // Papier
-  text:      "#0F1729",
-  textMid:   "#3B4256",
-  textMuted: "#6B7080",
-  textLight: "#9A9DA8",
-  border:    "#E7E4DC",
-  borderMid: "#D6D2C6",
-  accentPale:"#EBEFFC",
-  green:     "#17603E",
-  greenBg:   "#E8F3EC",
-  greenBdr:  "#C9E3D3",
+  bg:        "#F4F7FC",   // Grund
+  text:      "#0B1533",
+  textMid:   "#34405F",
+  textMuted: "#58647F",
+  textLight: "#647089",
+  border:    "#DDE4F0",
+  borderMid: "#BECADF",
+  accentPale:"#EBF1FF",
+  green:     "#0A6340",
+  greenBg:   "#E3F6EC",
+  greenBdr:  "#B9E5CD",
 };
 
 const F = {
@@ -141,7 +141,7 @@ body { font-family: ${F.ui}; background: ${C.bg}; color: ${C.text}; }
   border-color: ${C.navyLite};
   background: ${C.accentPale};
   transform: translateY(-2px);
-  box-shadow: 0 4px 16px rgba(15,23,41,.08);
+  box-shadow: 0 4px 16px rgba(11,21,51,.08);
 }
 .erp-card.selected {
   border-color: ${C.navyLite};
@@ -162,7 +162,7 @@ body { font-family: ${F.ui}; background: ${C.bg}; color: ${C.text}; }
 .format-card:hover {
   border-color: ${C.navyLite};
   transform: translateY(-2px);
-  box-shadow: 0 4px 16px rgba(15,23,41,.08);
+  box-shadow: 0 4px 16px rgba(11,21,51,.08);
 }
 .format-card.selected {
   border-color: ${C.navy};
@@ -183,12 +183,12 @@ body { font-family: ${F.ui}; background: ${C.bg}; color: ${C.text}; }
   align-items: center;
   gap: 8px;
   transition: all .18s cubic-bezier(.22,1,.36,1);
-  box-shadow: 0 2px 8px rgba(15,23,41,.18);
+  box-shadow: 0 2px 8px rgba(11,21,51,.18);
 }
 .btn-primary:hover {
   background: ${C.navyMid};
   transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(15,23,41,.22);
+  box-shadow: 0 6px 20px rgba(11,21,51,.22);
 }
 .btn-primary:disabled {
   opacity: .5;
@@ -623,7 +623,7 @@ function Step4({ data, setData, onGenerate, generating, generatedXML }) {
 
 // ── STEP 5: Done ───────────────────────────────────────────────
 function Step5({ data, onFinish }) {
-  const confettiColors = ["#0F1729", "#2D4FD6", "#E7E4DC", "#B9B3A5", "#5FD39A"];
+  const confettiColors = ["#0B1533", "#1F5BF5", "#DDE4F0", "#F0A93B", "#5FD39A"];
   const pieces = Array.from({ length: 18 }, (_, i) => ({
     left:  `${Math.random() * 90 + 5}%`,
     delay: `${Math.random() * .8}s`,
@@ -843,7 +843,7 @@ export default function OnboardingWizard({ user, onComplete }) {
           <StepDots step={step} total={STEPS.length} />
 
           {/* Card */}
-          <div key={step} style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 20, padding: "36px 40px", boxShadow: "0 4px 28px rgba(15,23,41,.07)", position: "relative", overflow: "hidden" }}>
+          <div key={step} style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 20, padding: "36px 40px", boxShadow: "0 4px 28px rgba(11,21,51,.07)", position: "relative", overflow: "hidden" }}>
             {/* Subtle corner accent */}
 
             {step === 1 && <Step1 data={data} setData={setData} />}

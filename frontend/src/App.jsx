@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, Component } from "react";
 import OnboardingWizard from "./OnboardingWizard.jsx";
-import { T, F, CSS } from "./theme.js"; class PortalErrorBoundary extends Component{constructor(p){super(p);this.state={err:false};}static getDerivedStateFromError(){return{err:true};}componentDidCatch(e,i){console.error('Portal crash:',e,i);}render(){if(this.state.err)return(<div style={{padding:40,textAlign:'center',color:'#697386'}}><div style={{fontSize:40}}>⚠️</div><h3 style={{color:'#0A2540',marginTop:8}}>Kanzlei-Portal nicht verfügbar</h3><p>Ein Fehler ist aufgetreten. Bitte laden Sie die Seite neu.</p><button onClick={()=>this.setState({err:false})} style={{marginTop:16,padding:'10px 20px',background:'#635BFF',color:'#fff',border:'none',borderRadius:8,cursor:'pointer'}}>Erneut versuchen</button></div>);return this.props.children;}}
+import { T, F, CSS } from "./theme.js"; class PortalErrorBoundary extends Component{constructor(p){super(p);this.state={err:false};}static getDerivedStateFromError(){return{err:true};}componentDidCatch(e,i){console.error('Portal crash:',e,i);}render(){if(this.state.err)return(<div style={{padding:40,textAlign:'center',color:T.textMuted}}><div style={{fontSize:40}}>⚠️</div><h3 style={{color:T.textPrimary,marginTop:8}}>Kanzlei-Portal nicht verfügbar</h3><p>Ein Fehler ist aufgetreten. Bitte laden Sie die Seite neu.</p><button onClick={()=>this.setState({err:false})} style={{marginTop:16,padding:'10px 20px',background:T.accent,color:'#fff',border:'none',borderRadius:8,cursor:'pointer'}}>Erneut versuchen</button></div>);return this.props.children;}}
 
 /* ═══════════════════════════════════════════════════════════════
    invoiq — Complete App · Design System v2
@@ -101,7 +101,7 @@ const api={
 
 const fmtEUR=n=>new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR"}).format(n||0);
 const fmtNum=n=>new Intl.NumberFormat("de-DE").format(n||0);
-const fmtAgo=d=>{const s=Date.now()-new Date(d);if(s<3600000)return`vor ${Math.floor(s/60000)} Min.`;if(s<86400000)return`vor ${Math.floor(s/3600000)} Std.`;return"gestern";};
+const fmtAgo=d=>{const s=Date.now()-new Date(d);if(s<3600000)return`vor ${Math.floor(s/60000)} Min.`;if(s<86400000)return`vor ${Math.floor(s/3600000)} Std.`;const t=new Date();t.setHours(0,0,0,0);const n=Math.ceil((t-new Date(d))/86400000);return n<=1?"gestern":n<7?`vor ${n} Tagen`:new Date(d).toLocaleDateString("de-DE");};
 
 
 
@@ -129,9 +129,10 @@ function Spinner({size=16,color=T.accent}){return <span style={{width:size,heigh
 
 function Toast({msg,type,onClose}){
   useEffect(()=>{const t=setTimeout(onClose,4500);return()=>clearTimeout(t);},[]);
-  const s={success:[T.green,T.greenBg,T.greenBdr,"✓"],error:[T.red,T.redBg,T.redBdr,"✗"],info:[T.accent,T.blueBg,T.blueBdr,"i"]}[type]||[T.accent,T.blueBg,T.blueBdr,"i"];
-  return(<div onClick={onClose} style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.bg,border:`1px solid ${s[2]}`,borderRadius:10,padding:"12px 18px",fontSize:13.5,fontWeight:500,color:s[0],maxWidth:380,boxShadow:T.shadowXl,cursor:"pointer",display:"flex",alignItems:"center",gap:10,fontFamily:F.ui}}>
-    <div style={{width:20,height:20,borderRadius:"50%",background:s[1],border:`1px solid ${s[2]}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:700,flexShrink:0}}>{s[3]}</div>{msg}
+  // Dunkler, ruhiger Toast (Linear/Stripe-Stil); Statusfarbe nur im Icon
+  const s={success:["#6EE7A8","rgba(110,231,168,.14)","✓"],error:["#FF9A8F","rgba(255,154,143,.14)","✗"],info:["#8FB4FF","rgba(169,184,255,.16)","i"]}[type]||["#8FB4FF","rgba(169,184,255,.16)","i"];
+  return(<div className="toast" role={type==="error"?"alert":"status"} aria-live="polite" onClick={onClose}>
+    <div className="toast-icon" style={{color:s[0],background:s[1]}}>{s[2]}</div><div style={{flex:1,minWidth:0}}>{msg}</div>
   </div>);
 }
 
@@ -154,9 +155,9 @@ function Alert({severity="info",children,style}){
 // EmptyState: Leerer Zustand mit Icon, Erklärung und Primäraktion
 function EmptyState({icon="📄",title,text,cta,onCta}){
   return(
-    <div style={{textAlign:"center",padding:"52px 24px",color:T.textMuted}}>
-      <div style={{width:56,height:56,borderRadius:14,background:T.accentLight,display:"flex",alignItems:"center",justifyContent:"center",fontSize:26,margin:"0 auto 16px"}}>{icon}</div>
-      <div style={{fontSize:16,fontWeight:600,color:T.textPrimary,marginBottom:8}}>{title}</div>
+    <div className="empty-state">
+      <div className="empty-icon" aria-hidden="true">{icon}</div>
+      <div style={{fontSize:16,fontWeight:600,color:T.textPrimary,marginBottom:8,letterSpacing:"-.015em"}}>{title}</div>
       {text&&<div style={{fontSize:13.5,marginBottom:cta?18:0,maxWidth:420,margin:cta?"0 auto 18px":"0 auto"}}>{text}</div>}
       {cta&&<button className="btn btn-primary" onClick={onCta}>{cta}</button>}
     </div>
@@ -251,11 +252,11 @@ function Landing({onEnter,onLegal=()=>{}}){
     )},
     {n:3,title:'EN 16931 Validierung & XML',desc:'invoiq generiert XRechnung UBL 2.1 oder ZUGFeRD CII und validiert sofort gegen den europäischen Standard.',tags:['XRechnung 3.0','ZUGFeRD 2.4','Peppol BIS 3.0'],preview:(
       <div style={{marginTop:12,background:T.brand,borderRadius:6,padding:'12px 14px',fontFamily:F.mono,fontSize:10.5,lineHeight:1.7,color:'rgba(255,255,255,.5)',overflow:'hidden',maxHeight:110}}>
-        <span style={{color:'#9FB2F5'}}>&lt;ubl:Invoice&gt;</span><br/>
-        {'  '}<span style={{color:'#9FB2F5'}}>&lt;cbc:ID&gt;</span><span style={{color:'#6EE7B7'}}>INV-2025-041</span><span style={{color:'#9FB2F5'}}>&lt;/&gt;</span><br/>
-        {'  '}<span style={{color:'#9FB2F5'}}>&lt;cbc:IssueDate&gt;</span><span style={{color:'#6EE7B7'}}>2025-05-27</span><span style={{color:'#9FB2F5'}}>&lt;/&gt;</span><br/>
-        {'  '}<span style={{color:'#9FB2F5'}}>&lt;cbc:PayableAmount&gt;</span><span style={{color:'#6EE7B7'}}>4284.00</span><span style={{color:'#9FB2F5'}}>&lt;/&gt;</span><br/>
-        <span style={{color:'#9FB2F5'}}>&lt;/ubl:Invoice&gt;</span>
+        <span style={{color:'#8FB4FF'}}>&lt;ubl:Invoice&gt;</span><br/>
+        {'  '}<span style={{color:'#8FB4FF'}}>&lt;cbc:ID&gt;</span><span style={{color:'#6EE7B7'}}>INV-2025-041</span><span style={{color:'#8FB4FF'}}>&lt;/&gt;</span><br/>
+        {'  '}<span style={{color:'#8FB4FF'}}>&lt;cbc:IssueDate&gt;</span><span style={{color:'#6EE7B7'}}>2025-05-27</span><span style={{color:'#8FB4FF'}}>&lt;/&gt;</span><br/>
+        {'  '}<span style={{color:'#8FB4FF'}}>&lt;cbc:PayableAmount&gt;</span><span style={{color:'#6EE7B7'}}>4284.00</span><span style={{color:'#8FB4FF'}}>&lt;/&gt;</span><br/>
+        <span style={{color:'#8FB4FF'}}>&lt;/ubl:Invoice&gt;</span>
       </div>
     )},
     {n:4,title:'DATEV-Export & Weiterleitung',desc:'Eingangsrechnungen mit einem Klick als DATEV-CSV exportieren oder per E-Mail an deinen Steuerberater weiterleiten. Kein manuelles Abtippen mehr.',tags:['DATEV-CSV Export','E-Mail Weiterleitung','1-Klick','Steuerberater-ready'],preview:(
@@ -296,20 +297,20 @@ function Landing({onEnter,onLegal=()=>{}}){
   return(<div style={{background:T.bgSubtle,minHeight:'100vh',overflowX:'hidden'}}>
 
     {/* NAV */}
-    <header style={{position:'fixed',top:0,left:0,right:0,zIndex:100,height:72,display:'flex',alignItems:'center',justifyContent:'space-between',padding:'0 clamp(16px,5vw,96px)',background:scrolled?'rgba(247,246,242,.92)':T.bgSubtle,borderBottom:`1px solid ${scrolled?T.bgBorder:'transparent'}`,backdropFilter:scrolled?'blur(12px)':'none',transition:'all .3s'}}>
+    <header className="lp-header" style={{position:'fixed',top:0,left:0,right:0,zIndex:100,height:72,display:'flex',alignItems:'center',justifyContent:'space-between',padding:'0 clamp(16px,5vw,96px)',background:scrolled?'rgba(244,247,252,.86)':'transparent',borderBottom:`1px solid ${scrolled?T.bgBorder:'transparent'}`,backdropFilter:scrolled?'blur(12px)':'none',transition:'all .3s'}}>
       <Wordmark size={22}/>
-      <nav style={{display:'flex',gap:2}}>
+      <nav className="lp-nav" aria-label="Seitennavigation" style={{display:'flex',gap:2}}>
         {[['Funktionen','funktionen'],['E-Rechnungspflicht','pflicht'],['Sicherheit','sicherheit'],['Preise','preise']].map(([l,h])=><a key={l} href={`#${h}`} style={{fontSize:14,fontWeight:500,color:T.textSecondary,textDecoration:'none',padding:'8px 12px',borderRadius:8,transition:'all .14s'}} onMouseEnter={e=>{e.target.style.color=T.textPrimary;e.target.style.background=T.bgMuted;}} onMouseLeave={e=>{e.target.style.color=T.textSecondary;e.target.style.background='transparent';}}>{l}</a>)}
       </nav>
       <div style={{display:'flex',gap:8}}>
-        <button className="btn btn-sm" style={{background:'transparent',color:T.textPrimary}} onClick={()=>onEnter('login')}>Anmelden</button>
+        <button className="btn btn-sm btn-ghost" style={{background:'transparent',borderColor:'transparent',boxShadow:'none',color:T.textPrimary}} onClick={()=>onEnter('login')}>Anmelden</button>
         <button className="btn btn-dark" onClick={onEnter}>Kostenlos starten</button>
       </div>
     </header>
 
     {/* HERO */}
-    <section style={{minHeight:'100vh',display:'flex',alignItems:'center',padding:'80px clamp(16px,4vw,56px) 60px',position:'relative',overflow:'hidden'}}>
-      <div style={{maxWidth:1100,margin:'0 auto',width:'100%',display:'grid',gridTemplateColumns:'1fr 1.35fr',gap:48,alignItems:'center',position:'relative'}}>
+    <section className="lp-hero" style={{minHeight:'100vh',display:'flex',alignItems:'center',padding:'96px clamp(16px,4vw,56px) 72px',position:'relative',overflow:'hidden'}}>
+      <div className="lp-hero-grid" style={{maxWidth:1200,margin:'0 auto',width:'100%',display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1.2fr)',gap:56,alignItems:'center',position:'relative'}}>
         <div>
           <div className="fu" style={{marginBottom:20}}>
             <span className="hero-pill">
@@ -317,19 +318,19 @@ function Landing({onEnter,onLegal=()=>{}}){
               E-Rechnungen empfangen müssen Sie schon seit 2025
             </span>
           </div>
-          <h1 className="fu2 display" style={{fontSize:'clamp(40px,5.4vw,76px)',lineHeight:1,letterSpacing:'-.03em',marginBottom:24}}>
+          <h1 className="fu2 display" style={{fontSize:'clamp(42px,4.6vw,68px)',lineHeight:1.02,letterSpacing:'-.032em',marginBottom:24,hyphens:'manual'}}>
             E-Rechnungen, die einfach <em style={{fontStyle:'italic',color:T.accent}}>ankommen.</em>
           </h1>
-          <p className="fu3" style={{fontSize:18,color:T.textSecondary,lineHeight:1.6,marginBottom:32,maxWidth:'34em'}}>
+          <p className="fu3" style={{fontSize:'clamp(16.5px,1.35vw,18.5px)',color:'#262D40',lineHeight:1.62,marginBottom:32,maxWidth:'32em',fontWeight:450}}>
             invoiq erstellt, prüft und versendet XRechnung und ZUGFeRD – und empfängt Ihre Eingangsrechnungen automatisch über eine eigene Adresse. Revisionssicher archiviert, gehostet in Frankfurt.
           </p>
-          <div className="fu4" style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:40}}>
+          <div className="fu4 lp-hero-actions" style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:36}}>
             <button className="btn btn-primary btn-xl" onClick={onEnter}>Kostenlos starten →</button>
             <button className="btn btn-ghost btn-xl" onClick={()=>onEnter('login')}>Anmelden</button>
           </div>
-          <div className="fu5" style={{display:'flex',gap:20,flexWrap:'wrap'}}>
+          <div className="fu5 lp-hero-checks" style={{display:'flex',gap:'10px 22px',flexWrap:'wrap'}}>
             {['Ohne Kreditkarte','In 2 Minuten eingerichtet','Server in Deutschland'].map(l=>(
-              <span key={l} style={{display:'flex',alignItems:'center',gap:6,fontSize:13.5,color:T.textSecondary}}>
+              <span key={l} style={{display:'flex',alignItems:'center',gap:7,fontSize:13.5,color:T.textSecondary,fontWeight:500}}>
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5l3 3 6-7" stroke={T.green} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg>{l}
               </span>
             ))}
@@ -338,69 +339,69 @@ function Landing({onEnter,onLegal=()=>{}}){
 
         {/* Hero Dashboard — 7 screens */}
         <div className="fu3" style={{position:'relative'}}>
-          <div style={{background:T.bg,border:`1px solid ${T.bgBorder}`,borderRadius:16,boxShadow:T.shadowXl,overflow:'hidden',position:'relative'}}>
+          <div className="lp-mock" style={{background:T.bg,border:`1px solid ${T.borderStrong}`,borderRadius:16,boxShadow:T.shadowXl,overflow:'hidden',position:'relative'}}>
             {/* Chrome */}
             <div style={{height:36,background:T.bgSubtle,borderBottom:`1px solid ${T.bgBorder}`,display:'flex',alignItems:'center',padding:'0 14px',gap:7,flexShrink:0}}>
               {['#FF5F57','#FEBC2E','#28C840'].map(c=><div key={c} style={{width:10,height:10,borderRadius:'50%',background:c}}/>)}
               <div style={{flex:1,height:15,background:T.bgBorder,borderRadius:4,marginLeft:8,maxWidth:200}}/>
               <div style={{display:'flex',gap:5,alignItems:'center'}}>
                 <div style={{width:7,height:7,borderRadius:'50%',background:T.green,animation:'pulse 2s ease-in-out infinite'}}/>
-                <span style={{fontSize:10,color:T.textMuted,fontWeight:500}}>invoiq.de</span>
+                <span style={{fontSize:11.5,color:T.textMuted,fontWeight:500}}>invoiq.de</span>
               </div>
             </div>
-            <div style={{display:'flex',height:420}}>
+            <div className="lp-mock-body" style={{display:'flex',height:404}}>
               {/* Sidebar */}
-              <div style={{width:126,background:T.bgSubtle,borderRight:`1px solid ${T.bgBorder}`,padding:'10px 8px',flexShrink:0,display:'flex',flexDirection:'column',gap:2}}>
+              <div className="lp-mock-side" style={{width:140,background:T.bgSide,borderRight:`1px solid ${T.bgBorder}`,padding:'10px 8px',flexShrink:0,display:'flex',flexDirection:'column',gap:2}}>
                 <div style={{display:'flex',alignItems:'center',gap:5,padding:'2px 4px',marginBottom:10}}>
                   <div style={{width:18,height:18,borderRadius:4,background:T.brand,flexShrink:0}}/>
-                  <span style={{fontSize:11,fontWeight:700,color:T.textPrimary}}>invoiq</span>
+                  <span style={{fontSize:12,fontWeight:700,color:T.textPrimary}}>invoiq</span>
                 </div>
                 {[['Übersicht',0],['Ausgang',1],['Scan & Import',2],['Eingang',3],['Archiv',4],['Einstellungen',5]].map(([label,idx])=>(
-                  <div key={label} onClick={()=>setHeroTab(idx)} style={{padding:'5px 7px',borderRadius:5,fontSize:10.5,fontWeight:heroTab===idx?700:400,color:heroTab===idx?T.textPrimary:T.textMuted,background:heroTab===idx?T.bgMuted:'transparent',cursor:'pointer',transition:'all .15s',whiteSpace:'nowrap'}}>{label}</div>
+                  <div key={label} onClick={()=>setHeroTab(idx)} style={{padding:'5px 7px',borderRadius:5,fontSize:12,fontWeight:heroTab===idx?700:400,color:heroTab===idx?T.textPrimary:T.textMuted,background:heroTab===idx?T.bgMuted:'transparent',cursor:'pointer',transition:'all .15s',whiteSpace:'nowrap'}}>{label}</div>
                 ))}
               </div>
               {/* Content */}
               <div style={{flex:1,overflow:'hidden',display:'flex',flexDirection:'column'}}>
                 <div style={{height:36,borderBottom:`1px solid ${T.bgBorder}`,display:'flex',alignItems:'center',justifyContent:'space-between',padding:'0 14px',flexShrink:0}}>
-                  <span style={{fontSize:11.5,fontWeight:600,color:T.textPrimary}}>{['Übersicht','Ausgang','Scan & Import','Eingang','Archiv','Einstellungen'][heroTab]}</span>
+                  <span style={{fontSize:12.5,fontWeight:600,color:T.textPrimary}}>{['Übersicht','Ausgang','Scan & Import','Eingang','Archiv','Einstellungen'][heroTab]}</span>
                   <div style={{width:7,height:7,borderRadius:'50%',background:T.green,animation:'pulse 2s ease-in-out infinite'}}/>
                 </div>
                 <div style={{flex:1,overflow:'hidden'}}>
                   {heroTab===0&&<div style={{padding:14,animation:'fadeIn .3s ease'}}>
                     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(170px,100%),1fr))',gap:7,marginBottom:10}}>
                       {[['41','Versendet','▲ +8%',T.green],['28','Empfangen','Diese Woche',T.accent],['1','Fehler','Prüfen',T.red],['98%','Compliance','EN 16931',T.green]].map(([v,l,s,c])=>(
-                        <div key={l} style={{background:T.bgSubtle,borderRadius:5,padding:'8px 10px',border:`1px solid ${T.bgBorder}`}}>
-                          <div style={{fontSize:9.5,color:T.textMuted,marginBottom:3}}>{l}</div>
-                          <div style={{fontSize:18,fontWeight:600,color:T.textPrimary,letterSpacing:'-.03em',lineHeight:1}}>{v}</div>
-                          <div style={{fontSize:9,color:c,marginTop:3,fontWeight:600}}>{s}</div>
+                        <div key={l} style={{background:T.bg,borderRadius:8,padding:'10px 12px',border:`1px solid ${T.bgBorder}`,boxShadow:T.shadow1}}>
+                          <div style={{fontSize:11,color:T.textMuted,marginBottom:3}}>{l}</div>
+                          <div style={{fontSize:21,fontWeight:600,color:T.textPrimary,letterSpacing:'-.035em',lineHeight:1.05}}>{v}</div>
+                          <div style={{fontSize:10.5,color:c,marginTop:3,fontWeight:600}}>{s}</div>
                         </div>
                       ))}
                     </div>
-                    <div style={{display:'flex',alignItems:'flex-end',gap:3,height:48,marginBottom:10}}>
-                      {[22,28,24,36,31,40,41].map((v,i)=><div key={i} style={{flex:1,background:i===6?T.accent:`${T.accent}28`,borderRadius:'2px 2px 0 0',height:`${(v/41)*100}%`,minHeight:2}}/>)}
+                    <div style={{display:'flex',alignItems:'flex-end',gap:3,height:56,marginBottom:12}}>
+                      {[22,28,24,36,31,40,41].map((v,i)=><div key={i} style={{flex:1,background:i===6?T.accent:`${T.accent}4D`,borderRadius:'2px 2px 0 0',height:`${(v/41)*100}%`,minHeight:2}}/>)}
                     </div>
                     {visibleRows.map((r,i)=>(
-                      <div key={r.num+i} style={{display:'flex',alignItems:'center',gap:7,padding:'4px 0',borderBottom:i<2?`1px solid ${T.bgSubtle}`:'none'}}>
-                        <span style={{fontFamily:F.mono,fontSize:9.5,color:T.textPrimary,flex:'0 0 78px'}}>{r.num}</span>
-                        <span style={{fontSize:10,color:T.textSecondary,flex:1}}>{r.co}</span>
-                        <span style={{fontSize:10,fontWeight:600,color:T.textPrimary}}>{r.amt}</span>
+                      <div key={r.num+i} style={{display:'flex',alignItems:'center',gap:7,padding:'6px 0',borderBottom:i<2?`1px solid ${T.bgMuted}`:'none'}}>
+                        <span style={{fontFamily:F.mono,fontSize:11,color:T.textPrimary,flex:'0 0 92px'}}>{r.num}</span>
+                        <span style={{fontSize:11.5,color:T.textSecondary,flex:1}}>{r.co}</span>
+                        <span style={{fontSize:11.5,fontWeight:600,color:T.textPrimary}}>{r.amt}</span>
                         <div>{stBadge(r.st)}</div>
                       </div>
                     ))}
                   </div>}
                   {heroTab===1&&<div style={{padding:14,animation:'fadeIn .3s ease'}}>
                     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10}}>
-                      <span style={{fontSize:11.5,fontWeight:700,color:T.textPrimary}}>Ausgang</span>
-                      <div style={{background:T.accent,color:'#fff',borderRadius:5,padding:'3px 9px',fontSize:9.5,fontWeight:700}}>+ Neu</div>
+                      <span style={{fontSize:12.5,fontWeight:700,color:T.textPrimary}}>Ausgang</span>
+                      <div style={{background:T.accent,color:'#fff',borderRadius:5,padding:'3px 9px',fontSize:11,fontWeight:700}}>+ Neu</div>
                     </div>
                     <div style={{display:'flex',gap:5,marginBottom:10}}>
-                      {['Alle','Zugestellt','Fehler'].map((t,i)=><span key={t} style={{fontSize:9.5,padding:'2px 7px',borderRadius:4,background:i===0?T.accentLight:T.bgSubtle,color:i===0?T.accent:T.textMuted,border:`1px solid ${i===0?T.accentPale:T.bgBorder}`,fontWeight:i===0?700:500}}>{t}</span>)}
+                      {['Alle','Zugestellt','Fehler'].map((t,i)=><span key={t} style={{fontSize:11,padding:'2px 7px',borderRadius:4,background:i===0?T.accentLight:T.bgSubtle,color:i===0?T.accent:T.textMuted,border:`1px solid ${i===0?T.accentPale:T.bgBorder}`,fontWeight:i===0?700:500}}>{t}</span>)}
                     </div>
                     {liveRows.slice(0,5).map((r,i)=>(
-                      <div key={r.num} style={{display:'flex',alignItems:'center',gap:7,padding:'5px 0',borderBottom:i<4?`1px solid ${T.bgSubtle}`:'none'}}>
-                        <span style={{fontFamily:F.mono,fontSize:9.5,color:T.textPrimary,flex:'0 0 78px'}}>{r.num}</span>
-                        <span style={{fontSize:10,color:T.textSecondary,flex:1}}>{r.co}</span>
-                        <span style={{fontSize:10,fontWeight:600,flex:'0 0 52px',textAlign:'right'}}>{r.amt}</span>
+                      <div key={r.num} style={{display:'flex',alignItems:'center',gap:7,padding:'5px 0',borderBottom:i<4?`1px solid ${T.bgMuted}`:'none'}}>
+                        <span style={{fontFamily:F.mono,fontSize:11,color:T.textPrimary,flex:'0 0 92px'}}>{r.num}</span>
+                        <span style={{fontSize:11.5,color:T.textSecondary,flex:1}}>{r.co}</span>
+                        <span style={{fontSize:11.5,fontWeight:600,flex:'0 0 60px',textAlign:'right'}}>{r.amt}</span>
                         <div>{stBadge(r.st)}</div>
                       </div>
                     ))}
@@ -410,69 +411,69 @@ function Landing({onEnter,onLegal=()=>{}}){
                       <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="13" r="4" stroke="#fff" strokeWidth="1.8"/></svg>
                     </div>
                     <div style={{fontSize:13,fontWeight:700,color:T.textPrimary,marginBottom:5}}>Dokumenten-Scanner</div>
-                    <div style={{fontSize:11,color:T.textMuted,marginBottom:14,lineHeight:1.5}}>PDF oder Foto → XRechnung</div>
+                    <div style={{fontSize:12,color:T.textMuted,marginBottom:14,lineHeight:1.5}}>PDF oder Foto → XRechnung</div>
                     <div style={{background:T.brand,borderRadius:8,padding:'10px 14px',display:'flex',alignItems:'center',gap:10,textAlign:'left',marginBottom:8,cursor:'pointer'}}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z" stroke="rgba(255,255,255,.8)" strokeWidth="1.8"/><circle cx="12" cy="13" r="4" stroke="rgba(255,255,255,.8)" strokeWidth="1.8"/></svg>
-                      <span style={{fontSize:11.5,fontWeight:600,color:'#fff'}}>Rechnung fotografieren</span>
+                      <span style={{fontSize:12.5,fontWeight:600,color:'#fff'}}>Rechnung fotografieren</span>
                     </div>
                     <div style={{display:'flex',gap:5,justifyContent:'center',marginTop:10}}>
-                      {['DSGVO','TLS 1.3','EN 16931'].map(t=><span key={t} style={{fontSize:9,fontWeight:600,padding:'2px 6px',borderRadius:4,background:T.greenBg,color:T.green,border:`1px solid ${T.greenBdr}`}}>{t}</span>)}
+                      {['DSGVO','TLS 1.3','EN 16931'].map(t=><span key={t} style={{fontSize:10.5,fontWeight:600,padding:'2px 6px',borderRadius:4,background:T.greenBg,color:T.green,border:`1px solid ${T.greenBdr}`}}>{t}</span>)}
                     </div>
                   </div>}
                   {heroTab===3&&<div style={{padding:14,animation:'fadeIn .3s ease'}}>
                     <div style={{display:'flex',alignItems:'center',gap:7,marginBottom:10}}>
-                      <span style={{fontSize:11.5,fontWeight:700,color:T.textPrimary}}>Eingang</span>
-                      <span style={{fontSize:9,fontWeight:700,padding:'2px 6px',borderRadius:4,background:T.redBg,color:T.red,border:`1px solid ${T.redBdr}`}}>Pflicht Jan 2025</span>
+                      <span style={{fontSize:12.5,fontWeight:700,color:T.textPrimary}}>Eingang</span>
+                      <span style={{fontSize:10.5,fontWeight:700,padding:'2px 6px',borderRadius:4,background:T.redBg,color:T.red,border:`1px solid ${T.redBdr}`}}>Pflicht Jan 2025</span>
                     </div>
                     <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:6,marginBottom:10}}>
                       {[['3','Empfangen',T.accent],['2','Validiert',T.green],['1','Fehler',T.red]].map(([v,l,c])=>(
                         <div key={l} style={{background:T.bgSubtle,borderRadius:5,padding:'7px 8px',border:`1px solid ${T.bgBorder}`,textAlign:'center'}}>
                           <div style={{fontSize:18,fontWeight:600,color:c,letterSpacing:'-.03em'}}>{v}</div>
-                          <div style={{fontSize:9.5,color:T.textMuted,marginTop:2}}>{l}</div>
+                          <div style={{fontSize:11,color:T.textMuted,marginTop:2}}>{l}</div>
                         </div>
                       ))}
                     </div>
                     {[{n:'EINGANG-003',s:'Müller Lieferant',a:'4.284 €',v:true},{n:'EINGANG-002',s:'TechParts AG',a:'1.290 €',v:false},{n:'EINGANG-001',s:'SAP Partner',a:'8.900 €',v:true}].map((r,i)=>(
-                      <div key={r.n} style={{display:'flex',alignItems:'center',gap:7,padding:'5px 0',borderBottom:i<2?`1px solid ${T.bgSubtle}`:'none'}}>
+                      <div key={r.n} style={{display:'flex',alignItems:'center',gap:7,padding:'5px 0',borderBottom:i<2?`1px solid ${T.bgMuted}`:'none'}}>
                         <div style={{width:6,height:6,borderRadius:'50%',background:r.v?T.green:T.red,flexShrink:0}}/>
-                        <span style={{fontFamily:F.mono,fontSize:9.5,color:T.textPrimary,flex:'0 0 72px'}}>{r.n}</span>
-                        <span style={{fontSize:10,color:T.textSecondary,flex:1}}>{r.s}</span>
-                        <span style={{fontSize:9.5,fontWeight:600}}>{r.a}</span>
+                        <span style={{fontFamily:F.mono,fontSize:11,color:T.textPrimary,flex:'0 0 86px'}}>{r.n}</span>
+                        <span style={{fontSize:11.5,color:T.textSecondary,flex:1}}>{r.s}</span>
+                        <span style={{fontSize:11,fontWeight:600}}>{r.a}</span>
                       </div>
                     ))}
-                    <div style={{marginTop:10,padding:'7px 10px',background:T.blueBg,border:`1px solid ${T.blueBdr}`,borderRadius:6,fontSize:9.5,color:T.blue}}>ihre-firma@rechnungen.invoiq.de</div>
+                    <div style={{marginTop:10,padding:'7px 10px',background:T.blueBg,border:`1px solid ${T.blueBdr}`,borderRadius:6,fontSize:11,color:T.blue}}>ihre-firma@rechnungen.invoiq.de</div>
                   </div>}
                   {heroTab===4&&<div style={{padding:14,animation:'fadeIn .3s ease'}}>
-                    <div style={{fontSize:11.5,fontWeight:700,color:T.textPrimary,marginBottom:10}}>GoBD-Archiv</div>
+                    <div style={{fontSize:12.5,fontWeight:700,color:T.textPrimary,marginBottom:10}}>GoBD-Archiv</div>
                     <div style={{display:'grid',gridTemplateColumns:'repeat(2,1fr)',gap:6,marginBottom:10}}>
                       {[['12.441','Archiviert'],['10 Jahre','Aufbewahrung']].map(([v,l])=>(
-                        <div key={l} style={{background:T.bgSubtle,borderRadius:5,padding:'8px 10px',border:`1px solid ${T.bgBorder}`}}>
+                        <div key={l} style={{background:T.bg,borderRadius:8,padding:'10px 12px',border:`1px solid ${T.bgBorder}`,boxShadow:T.shadow1}}>
                           <div style={{fontSize:16,fontWeight:600,color:T.textPrimary,letterSpacing:'-.03em'}}>{v}</div>
-                          <div style={{fontSize:9.5,color:T.textMuted,marginTop:2}}>{l}</div>
+                          <div style={{fontSize:11,color:T.textMuted,marginTop:2}}>{l}</div>
                         </div>
                       ))}
                     </div>
                     {[{n:'INV-2025-041',h:'a7f3d9c2...'},{n:'INV-2025-040',h:'b2e8f1a4...'},{n:'EINGANG-003',h:'c4f8b2e6...'}].map((d,i)=>(
-                      <div key={d.n} style={{display:'flex',alignItems:'center',gap:7,padding:'5px 0',borderBottom:i<2?`1px solid ${T.bgSubtle}`:'none'}}>
+                      <div key={d.n} style={{display:'flex',alignItems:'center',gap:7,padding:'5px 0',borderBottom:i<2?`1px solid ${T.bgMuted}`:'none'}}>
                         <div style={{width:14,height:14,borderRadius:'50%',background:T.greenBg,border:`1px solid ${T.greenBdr}`,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
                           <svg width="7" height="7" viewBox="0 0 10 10" fill="none"><path d="M2 5l2 2 4-4" stroke={T.green} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
                         </div>
-                        <span style={{fontFamily:F.mono,fontSize:9.5,color:T.textPrimary,flex:'0 0 70px'}}>{d.n}</span>
-                        <span style={{fontFamily:F.mono,fontSize:9,color:T.textMuted,flex:1}}>{d.h}</span>
-                        <span style={{fontSize:9,color:T.green,fontWeight:600}}>SHA-256 ✓</span>
+                        <span style={{fontFamily:F.mono,fontSize:11,color:T.textPrimary,flex:'0 0 86px'}}>{d.n}</span>
+                        <span style={{fontFamily:F.mono,fontSize:10.5,color:T.textMuted,flex:1}}>{d.h}</span>
+                        <span style={{fontSize:10.5,color:T.green,fontWeight:600}}>SHA-256 ✓</span>
                       </div>
                     ))}
                   </div>}
                   {heroTab===5&&<div style={{padding:14,animation:'fadeIn .3s ease'}}>
-                    <div style={{fontSize:11.5,fontWeight:700,color:T.textPrimary,marginBottom:12}}>Einstellungen</div>
+                    <div style={{fontSize:12.5,fontWeight:700,color:T.textPrimary,marginBottom:12}}>Einstellungen</div>
                     {[{l:'Standard-Format',v:'XRechnung 3.0',t:'s'},{l:'Rechnungsdesign',v:'Modern',t:'s'},{l:'Zahlungsziel',v:'14 Tage',t:'s'},{l:'Leitweg-ID (B2G)',v:'04011000-…',t:'s'},{l:'GoBD-Archivierung',v:true,t:'t'}].map((s,i)=>(
                       <div key={i} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'7px 10px',background:T.bgSubtle,borderRadius:6,border:`1px solid ${T.bgBorder}`,marginBottom:6}}>
-                        <span style={{fontSize:10.5,color:T.textPrimary,fontWeight:500}}>{s.l}</span>
+                        <span style={{fontSize:12,color:T.textPrimary,fontWeight:500}}>{s.l}</span>
                         {s.t==='t'
                           ?<div style={{width:30,height:16,borderRadius:8,background:s.v?T.accent:T.bgBorder,position:'relative',flexShrink:0}}>
                             <div style={{position:'absolute',top:2,left:s.v?14:2,width:12,height:12,borderRadius:'50%',background:'#fff'}}/>
                           </div>
-                          :<span style={{fontSize:9.5,color:T.textMuted,fontFamily:F.mono}}>{s.v}</span>}
+                          :<span style={{fontSize:11,color:T.textMuted,fontFamily:F.mono}}>{s.v}</span>}
                       </div>
                     ))}
                   </div>}
@@ -481,13 +482,13 @@ function Landing({onEnter,onLegal=()=>{}}){
             </div>
           </div>
           {/* Floating notification */}
-          <div style={{position:'absolute',bottom:-18,right:-14,background:T.bg,border:`1px solid ${T.bgBorder}`,borderRadius:9,padding:'10px 14px',boxShadow:T.shadow3,display:'flex',alignItems:'center',gap:10,zIndex:2}}>
+          <div className="lp-float" style={{position:'absolute',bottom:-20,right:-18,background:T.bg,border:`1px solid ${T.bgBorder}`,borderRadius:12,padding:'11px 15px',boxShadow:T.shadow3,display:'flex',alignItems:'center',gap:10,zIndex:2}}>
             <div style={{width:28,height:28,borderRadius:6,background:T.greenBg,border:`1px solid ${T.greenBdr}`,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 8l4 4 6-7" stroke={T.green} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
             </div>
             <div>
-              <div style={{fontSize:11.5,fontWeight:700,color:T.textPrimary}}>Geprüft nach EN 16931</div>
-              <div style={{fontSize:10,color:T.textMuted}}>XRechnung erzeugt · SHA-256 versiegelt</div>
+              <div style={{fontSize:12.5,fontWeight:700,color:T.textPrimary}}>Geprüft nach EN 16931</div>
+              <div style={{fontSize:11.5,color:T.textMuted}}>XRechnung erzeugt · SHA-256 versiegelt</div>
             </div>
           </div>
         </div>
@@ -496,7 +497,7 @@ function Landing({onEnter,onLegal=()=>{}}){
 
     {/* STANDARDS */}
     <section aria-label="Unterstützte Standards" style={{padding:'0 clamp(16px,5vw,96px)'}}>
-      <div style={{maxWidth:1248,margin:'0 auto',padding:'28px 0',borderTop:`1px solid ${T.bgBorder}`,borderBottom:`1px solid ${T.bgBorder}`,display:'flex',alignItems:'center',gap:32,flexWrap:'wrap'}}>
+      <div className="lp-standards" style={{maxWidth:1248,margin:'0 auto',padding:'28px 0',borderTop:`1px solid ${T.bgBorder}`,borderBottom:`1px solid ${T.bgBorder}`,display:'flex',alignItems:'center',gap:'16px 32px',flexWrap:'wrap'}}>
         <span style={{fontSize:13,color:T.textMuted,width:170,flexShrink:0}}>Unterstützte Standards, Formate &amp; Exporte</span>
         <div style={{flex:1,display:'flex',gap:'10px 28px',flexWrap:'wrap',fontSize:15,fontWeight:600,color:T.textSecondary,letterSpacing:'-.01em'}}>
           {integrations.map(n=><span key={n}>{n}</span>)}
@@ -532,7 +533,7 @@ function Landing({onEnter,onLegal=()=>{}}){
 
     {/* INBOUND EMPFANG — Kritische Marktlücke */}
     <section style={{padding:'88px clamp(16px,4vw,56px)'}}>
-      <div style={{maxWidth:1060,margin:'0 auto',display:'grid',gridTemplateColumns:'1fr 1fr',gap:56,alignItems:'center'}}>
+      <div className="lp-2col" style={{maxWidth:1060,margin:'0 auto',display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)',gap:56,alignItems:'center'}}>
         <div>
           <div className="reveal hero-pill" style={{marginBottom:16}}>
             <span style={{fontSize:11.5,fontWeight:600,color:'#fff',background:T.accent,borderRadius:999,padding:'2px 8px'}}>Pflicht</span>
@@ -724,7 +725,7 @@ function Landing({onEnter,onLegal=()=>{}}){
     <section id="sicherheit" style={{padding:'88px clamp(16px,3vw,48px)'}}>
       <div style={{maxWidth:1344,margin:'0 auto',background:T.brand,color:'#fff',borderRadius:28,padding:'clamp(40px,5vw,72px) clamp(24px,4vw,48px)',display:'flex',gap:'40px 64px',flexWrap:'wrap'}}>
         <div style={{flex:'1 1 320px',maxWidth:440,display:'flex',flexDirection:'column',gap:18}}>
-          <span className="reveal" style={{fontSize:13,fontWeight:600,color:'#9FB2F5',letterSpacing:'.06em',textTransform:'uppercase'}}>Sicherheit &amp; Compliance</span>
+          <span className="reveal" style={{fontSize:13,fontWeight:600,color:'#8FB4FF',letterSpacing:'.06em',textTransform:'uppercase'}}>Sicherheit &amp; Compliance</span>
           <h2 className="reveal" style={{fontFamily:F.display,fontSize:'clamp(30px,3.4vw,44px)',fontWeight:400,letterSpacing:'-.02em',lineHeight:1.08}}>Bei Rechnungen ist Vertrauen keine Option.</h2>
           <p className="reveal" style={{fontSize:15,lineHeight:1.65,color:'rgba(255,255,255,.72)'}}>Jede Rechnung wird geprüft, versiegelt und revisionssicher aufbewahrt – mit vollständigem Audit-Trail für jede Transaktion.</p>
         </div>
@@ -738,7 +739,7 @@ function Landing({onEnter,onLegal=()=>{}}){
             ['M3 8h10M9 4l4 4-4 4','ViDA-ready','Strukturierte EN-16931-Daten – vorbereitet auf die EU-Meldepflicht.'],
           ].map(([d,t,x])=>(
             <div key={t} className="reveal" style={{display:'flex',gap:14}}>
-              <svg width="22" height="22" viewBox="0 0 16 16" fill="none" style={{flexShrink:0,color:'#9FB2F5'}}><path d={d} stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              <svg width="22" height="22" viewBox="0 0 16 16" fill="none" style={{flexShrink:0,color:'#8FB4FF'}}><path d={d} stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
               <div><div style={{fontSize:16,fontWeight:600}}>{t}</div><div style={{fontSize:14,lineHeight:1.55,color:'rgba(255,255,255,.72)',marginTop:4}}>{x}</div></div>
             </div>
           ))}
@@ -809,17 +810,17 @@ function Landing({onEnter,onLegal=()=>{}}){
                 {p.tag&&<div style={{position:'absolute',top:-12,left:'50%',transform:'translateX(-50%)',background:p.tagColor,color:'#fff',fontSize:9.5,fontWeight:600,padding:'3px 12px',borderRadius:10,whiteSpace:'nowrap',zIndex:2,letterSpacing:.5}}>{p.tag}</div>}
 
                 {/* Plan name */}
-                <div style={{fontWeight:600,fontSize:11,marginBottom:10,color:isFeatured?'rgba(255,255,255,.45)':T.textMuted,letterSpacing:1,textTransform:'uppercase'}}>{p.name}</div>
+                <div style={{fontWeight:600,fontSize:11,marginBottom:10,color:isFeatured?'rgba(255,255,255,.64)':T.textMuted,letterSpacing:1,textTransform:'uppercase'}}>{p.name}</div>
 
                 {/* Price */}
                 <div style={{display:'flex',alignItems:'baseline',gap:3,marginBottom:3}}>
                   {price===0
                     ? <span style={{fontSize:34,fontWeight:600,lineHeight:1,color:isFeatured?'#fff':T.textPrimary,letterSpacing:'-.04em'}}>Gratis</span>
-                    : <><span style={{fontSize:34,fontWeight:600,lineHeight:1,color:isFeatured?'#fff':T.textPrimary,letterSpacing:'-.04em'}}>{price}€</span><span style={{fontSize:12.5,color:isFeatured?'rgba(255,255,255,.4)':T.textMuted}}>/Mo</span></>
+                    : <><span style={{fontSize:34,fontWeight:600,lineHeight:1,color:isFeatured?'#fff':T.textPrimary,letterSpacing:'-.04em'}}>{price}€</span><span style={{fontSize:12.5,color:isFeatured?'rgba(255,255,255,.64)':T.textMuted}}>/Mo</span></>
                   }
                 </div>
-                <div style={{fontSize:11.5,color:isFeatured?'rgba(255,255,255,.45)':T.textMuted,marginBottom:3}}>{p.docs}</div>
-                <div style={{fontSize:11,color:isFeatured?'rgba(255,255,255,.3)':T.textMuted,marginBottom:14}}>{billingYearly&&p.yearly>0?`${p.yearly*12}€/Jahr`:p.sub}</div>
+                <div style={{fontSize:11.5,color:isFeatured?'rgba(255,255,255,.64)':T.textMuted,marginBottom:3}}>{p.docs}</div>
+                <div style={{fontSize:11,color:isFeatured?'rgba(255,255,255,.64)':T.textMuted,marginBottom:14}}>{billingYearly&&p.yearly>0?`${p.yearly*12}€/Jahr`:p.sub}</div>
 
                 {/* ROI badge */}
                 {p.roi&&(
@@ -849,7 +850,7 @@ function Landing({onEnter,onLegal=()=>{}}){
         </div>
 
         {/* Overage note */}
-        <div className="reveal" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+        <div className="reveal lp-2col" style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)',gap:10}}>
           <div style={{padding:'13px 18px',background:T.bgSubtle,border:`1px solid ${T.bgBorder}`,borderRadius:12,display:'flex',alignItems:'flex-start',gap:10}}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{flexShrink:0,marginTop:1}}><circle cx="8" cy="8" r="7" stroke={T.accent} strokeWidth="1.5"/><path d="M8 5v3.5M8 11v.5" stroke={T.accent} strokeWidth="1.5" strokeLinecap="round"/></svg>
             <div>
@@ -886,6 +887,42 @@ function Landing({onEnter,onLegal=()=>{}}){
 }
 
 // ── AUTH ──────────────────────────────────────────────────────
+// Markenfläche neben Login/Registrierung (nur Desktop, rein dekorativ)
+function AuthAside(){
+  const pts=[
+    ['M3 8l4 4 6-7','Geprüft nach EN 16931','XRechnung erzeugt · SHA-256 versiegelt'],
+    ['M8 14s4.5-3.8 4.5-7.2a4.5 4.5 0 00-9 0C3.5 10.2 8 14 8 14zM8 5.2a1.8 1.8 0 110 3.6 1.8 1.8 0 010-3.6z','Hosting in Frankfurt','Datenhaltung in der EU (AWS Frankfurt). DSGVO-konform.'],
+    ['M3.5 7h9v6.5h-9zM5.5 7V5a2.5 2.5 0 015 0v2','Revisionssicher nach GoBD','Unveränderbar archiviert, zehn Jahre gemäß § 147 AO.'],
+  ];
+  return(<aside className="auth-aside" aria-hidden="true">
+    <Wordmark size={20} inverted/>
+    <div>
+      <div style={{fontFamily:F.display,fontSize:'clamp(34px,3.4vw,48px)',lineHeight:1.05,letterSpacing:'-.025em',fontWeight:400,maxWidth:460,marginBottom:28}}>E-Rechnungen, die einfach <em style={{fontStyle:'italic',color:'#8FB4FF'}}>ankommen.</em></div>
+      <div style={{background:'rgba(255,255,255,.06)',border:'1px solid rgba(255,255,255,.12)',borderRadius:14,padding:16,maxWidth:420,backdropFilter:'blur(6px)',boxShadow:'0 24px 48px -24px rgba(0,0,0,.5)'}}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}}>
+          <span style={{fontFamily:F.mono,fontSize:12.5,color:'#C9D0E0'}}>INV-2025-041</span>
+          <span style={{fontSize:11.5,fontWeight:600,color:'#6EE7A8',background:'rgba(110,231,168,.12)',border:'1px solid rgba(110,231,168,.25)',borderRadius:999,padding:'2px 9px'}}>Zugestellt</span>
+        </div>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline'}}>
+          <span style={{fontSize:14,color:'#E6E9F2',fontWeight:500}}>Müller GmbH</span>
+          <span style={{fontSize:22,fontWeight:600,letterSpacing:'-.03em',color:'#fff'}}>4.284 €</span>
+        </div>
+        <div style={{display:'flex',gap:6,marginTop:12}}>
+          {['XRechnung','ZUGFeRD','Peppol'].map(t=><span key={t} style={{fontSize:11,fontWeight:600,color:'#C9D0E0',border:'1px solid rgba(255,255,255,.14)',borderRadius:6,padding:'2px 7px'}}>{t}</span>)}
+        </div>
+      </div>
+    </div>
+    <div style={{display:'flex',flexDirection:'column',gap:16,maxWidth:420}}>
+      {pts.map(([d,t,x])=>(<div key={t} style={{display:'flex',gap:12,alignItems:'flex-start'}}>
+        <span style={{width:28,height:28,borderRadius:8,background:'rgba(255,255,255,.08)',border:'1px solid rgba(255,255,255,.12)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d={d} stroke="#8FB4FF" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        </span>
+        <span><span style={{display:'block',fontSize:13.5,fontWeight:600,color:'#fff'}}>{t}</span><span style={{display:'block',fontSize:12.5,color:'#B4BCCE',marginTop:2,lineHeight:1.5}}>{x}</span></span>
+      </div>))}
+    </div>
+  </aside>);
+}
+
 function Auth({mode,onSwitch,onSuccess,loading,notify}){
   // Registrierung bewusst schlank gehalten: Name, Firma, E-Mail, Passwort, Adresse.
   // IBAN/SEPA und ERP-Anbindung werden NICHT mehr bei der Registrierung verlangt —
@@ -905,10 +942,10 @@ function Auth({mode,onSwitch,onSuccess,loading,notify}){
     setForgotBusy(false);
   };
 
-  if(forgot)return(<div style={{minHeight:"100vh",background:T.bgSubtle,display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+  if(forgot)return(<div className="auth-shell"><div className="auth-main">
     <div style={{width:"100%",maxWidth:400}}>
       <div style={{textAlign:"center",marginBottom:28}}><Wordmark size={24}/></div>
-      <div className="card sci" style={{padding:30,boxShadow:T.shadow3}}>
+      <div className="card sci auth-card" style={{padding:32,boxShadow:T.shadow3}}>
         <h2 style={{fontFamily:F.display,fontSize:32,fontWeight:400,lineHeight:1.1,color:T.textPrimary,marginBottom:5,letterSpacing:"-.02em"}}>Passwort vergessen?</h2>
         {forgotSent?(
           <>
@@ -927,12 +964,14 @@ function Auth({mode,onSwitch,onSuccess,loading,notify}){
         )}
       </div>
     </div>
+  </div>
+  <AuthAside/>
   </div>);
 
-  return(<div style={{minHeight:"100vh",background:T.bgSubtle,display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+  return(<div className="auth-shell"><div className="auth-main">
     <div style={{width:"100%",maxWidth:400}}>
       <div style={{textAlign:"center",marginBottom:28}}><Wordmark size={24}/></div>
-      <div className="card sci" style={{padding:30,boxShadow:T.shadow3}}>
+      <div className="card sci auth-card" style={{padding:32,boxShadow:T.shadow3}}>
         <h2 style={{fontFamily:F.display,fontSize:32,fontWeight:400,lineHeight:1.1,color:T.textPrimary,marginBottom:5,letterSpacing:"-.02em"}}>{mode==="login"?"Willkommen zurück.":"Konto erstellen."}</h2>
         <p style={{fontSize:13,color:T.textMuted,marginBottom:24}}>{mode==="login"?"E-Invoice Compliance — automatisch.":"Kostenlos starten — in 2 Minuten."}</p>
         <div style={{display:"flex",flexDirection:"column",gap:13}}>
@@ -954,6 +993,8 @@ function Auth({mode,onSwitch,onSuccess,loading,notify}){
         </div>
       </div>
     </div>
+  </div>
+  <AuthAside/>
   </div>);
 }
 
@@ -976,10 +1017,10 @@ function ResetPassword({onDone,notify}){
     setBusy(false);
   };
 
-  return(<div style={{minHeight:"100vh",background:T.bgSubtle,display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+  return(<div className="auth-shell"><div className="auth-main">
     <div style={{width:"100%",maxWidth:400}}>
       <div style={{textAlign:"center",marginBottom:28}}><Wordmark size={24}/></div>
-      <div className="card sci" style={{padding:30,boxShadow:T.shadow3}}>
+      <div className="card sci auth-card" style={{padding:32,boxShadow:T.shadow3}}>
         {done?(
           <>
             <h2 style={{fontFamily:F.display,fontSize:32,fontWeight:400,lineHeight:1.1,color:T.textPrimary,marginBottom:8}}>Passwort geändert ✓</h2>
@@ -1005,6 +1046,8 @@ function ResetPassword({onDone,notify}){
         )}
       </div>
     </div>
+  </div>
+  <AuthAside/>
   </div>);
 }
 
@@ -1085,7 +1128,7 @@ function AppShell({user,org,nav,setNav,onLogout,onAdmin,onSearch,onNewInvoice,ch
   const NavBtn=({k,label})=>(
     <button className={`nav-item ${nav===k?"active":""}`} onClick={()=>go(k)} title={collapsed?label:undefined} aria-current={nav===k?"page":undefined}>
       {NAV_ICONS[k]||NAV_ICONS.dashboard}<span className="nav-label" style={{flex:1}}>{label}</span>
-      {k==="steuerberater"&&!hasKanzlei&&<span className="nav-label" style={{fontSize:10,background:T.brand,color:"#fff",borderRadius:999,padding:"1px 7px",fontWeight:600,letterSpacing:".02em"}}>PRO</span>}
+      {k==="steuerberater"&&!hasKanzlei&&<span className="nav-label" style={{fontSize:10,background:"rgba(45,212,191,.16)",color:T.tealBright,borderRadius:999,padding:"1px 7px",fontWeight:600,letterSpacing:".02em"}}>PRO</span>}
     </button>
   );
   const orgInitials=(org?.name||"–").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
@@ -1096,12 +1139,12 @@ function AppShell({user,org,nav,setNav,onLogout,onAdmin,onSearch,onNewInvoice,ch
     {mobileNav&&<div className="mobile-nav-overlay" onClick={()=>setMobileNav(false)}/>}
     <aside className={`sidebar ${mobileNav?"mobile-open":""} ${collapsed&&!mobileNav?"collapsed":""}`}>
       <div style={{padding:collapsed?"20px 0 0":"20px 14px 0",display:"flex",flexDirection:"column",alignItems:collapsed?"center":"stretch",gap:18}}>
-        <div style={{padding:collapsed?0:"0 8px"}}><Wordmark size={20} iconOnly={collapsed&&!mobileNav}/></div>
-        {org&&<button className="sb-hide" onClick={()=>go("settings")} style={{display:"flex",alignItems:"center",gap:10,width:"100%",padding:"9px 10px",background:T.bg,border:`1px solid ${T.bgBorder}`,borderRadius:10,fontFamily:F.ui,textAlign:"left",cursor:"pointer",boxShadow:T.shadow1}}>
-          <span style={{width:28,height:28,borderRadius:7,background:T.accentLight,color:T.accent,fontSize:12,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{orgInitials}</span>
+        <div style={{padding:collapsed?0:"0 8px"}}><Wordmark size={20} inverted iconOnly={collapsed&&!mobileNav}/></div>
+        {org&&<button className="sb-hide" onClick={()=>go("settings")} style={{display:"flex",alignItems:"center",gap:10,width:"100%",padding:"9px 10px",background:T.sideCard,border:`1px solid ${T.sideBorder}`,borderRadius:10,fontFamily:F.ui,textAlign:"left",cursor:"pointer"}}>
+          <span style={{width:28,height:28,borderRadius:7,background:`linear-gradient(135deg,${T.accent},${T.teal})`,color:"#fff",fontSize:12,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{orgInitials}</span>
           <span style={{flex:1,minWidth:0}}>
-            <span style={{display:"block",fontSize:13,fontWeight:600,color:T.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{org.name}</span>
-            <span style={{display:"block",fontSize:11.5,color:T.textMuted}}>{planName(org.plan)}-Plan</span>
+            <span style={{display:"block",fontSize:13,fontWeight:600,color:T.sideText,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{org.name}</span>
+            <span style={{display:"block",fontSize:11.5,color:T.sideMuted}}>{planName(org.plan)}-Plan</span>
           </span>
         </button>}
       </div>
@@ -1115,28 +1158,28 @@ function AppShell({user,org,nav,setNav,onLogout,onAdmin,onSearch,onNewInvoice,ch
         <NavBtn k="settings-team" label="Benutzer"/>
         <NavBtn k="steuerberater" label="Kanzlei-Portal"/>
         {isAdmin&&<><div className="nav-section">Admin</div>
-          <button className="nav-item" onClick={onAdmin} style={{color:T.redText}} title={collapsed?"Admin Panel":undefined}>
+          <button className="nav-item" onClick={onAdmin} style={{color:T.sideRed}} title={collapsed?"Admin Panel":undefined}>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 1.8l5.5 2.4v3.6c0 3.4-2.3 5.7-5.5 6.6-3.2-.9-5.5-3.2-5.5-6.6V4.2L8 1.8z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/></svg>
             <span className="nav-label">Admin Panel</span>
           </button>
         </>}
       </nav>
       <div style={{padding:collapsed?"12px 10px 16px":"16px 14px"}}>
-        {org&&<div className="sb-hide" style={{background:T.bg,border:`1px solid ${T.bgBorder}`,borderRadius:12,padding:14,marginBottom:12,display:"flex",flexDirection:"column",gap:10}}>
+        {org&&<div className="sb-hide" style={{background:T.sideCard,border:`1px solid ${T.sideBorder}`,borderRadius:12,padding:14,marginBottom:12,display:"flex",flexDirection:"column",gap:10}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline"}}>
-            <span style={{fontSize:12.5,fontWeight:600,color:T.textPrimary}}>Belege diesen Monat</span>
-            <span style={{fontSize:12,color:T.textMuted}} className="num">{org.plan_doc_used||0} / {org.plan_doc_limit||10}</span>
+            <span style={{fontSize:12.5,fontWeight:600,color:T.sideText}}>Belege diesen Monat</span>
+            <span style={{fontSize:12,color:T.sideMuted}} className="num">{org.plan_doc_used||0} / {org.plan_doc_limit||10}</span>
           </div>
-          <div className="progress"><div className="progress-fill" style={{width:`${pct}%`,background:pct>=90?T.red:T.accent}}/></div>
+          <div className="progress"><div className="progress-fill" style={{width:`${pct}%`,background:pct>=90?T.red:`linear-gradient(90deg,${T.accentBright},${T.tealBright})`}}/></div>
         </div>}
         <div className="sb-hide" style={{display:"flex",alignItems:"center",gap:10,padding:"2px 4px",marginBottom:6}}>
           <div className="avatar" style={{width:32,height:32}}>{userInitials}</div>
           <div style={{flex:1,minWidth:0}}>
-            <div style={{fontSize:13,fontWeight:600,color:T.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{user?.full_name||"—"}</div>
-            <div style={{fontSize:11.5,color:T.textMuted,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{user?.email||""}</div>
+            <div style={{fontSize:13,fontWeight:600,color:T.sideText,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{user?.full_name||"—"}</div>
+            <div style={{fontSize:11.5,color:T.sideMuted,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{user?.email||""}</div>
           </div>
         </div>
-        <button onClick={toggleCollapse} className="nav-item" style={{justifyContent:collapsed?"center":"flex-start",color:T.textMuted}} title={collapsed?"Navigation ausklappen":"Navigation einklappen"}>
+        <button onClick={toggleCollapse} className="nav-item" style={{justifyContent:collapsed?"center":"flex-start",color:T.sideMuted}} title={collapsed?"Navigation ausklappen":"Navigation einklappen"}>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" style={{transform:collapsed?"rotate(180deg)":"none",transition:"transform .2s"}}><path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
           <span className="nav-label">Einklappen</span>
         </button>
@@ -1153,12 +1196,12 @@ function AppShell({user,org,nav,setNav,onLogout,onAdmin,onSearch,onNewInvoice,ch
           <span className="sb-hide" style={{color:T.textPrimary,fontWeight:600}}>{pageTitle}</span>
         </div>
         <div style={{flex:1}}/>
-        <label style={{display:"flex",alignItems:"center",gap:8,width:"100%",maxWidth:340,height:40,padding:"0 12px",background:T.bg,border:`1px solid ${T.bgBorder}`,borderRadius:10,color:T.textMuted}}>
+        <label className="topbar-search" style={{display:"flex",alignItems:"center",gap:8,width:"100%",maxWidth:340,height:40,padding:"0 12px",background:T.bg,border:`1px solid ${T.bgBorder}`,borderRadius:10,color:T.textMuted}}>
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" style={{flexShrink:0}}><circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
           <input value={searchQ} onChange={e=>setSearchQ(e.target.value)} aria-label="Rechnungen durchsuchen"
             onKeyDown={e=>{if(e.key==="Enter"&&searchQ.trim()){onSearch&&onSearch(searchQ.trim());setSearchQ("");}}}
             style={{flex:1,minWidth:0,background:"transparent",border:"none",fontSize:13.5,color:T.textPrimary,outline:"none",fontFamily:F.ui}}
-            placeholder="Rechnungen, Kunden, Beträge suchen"/>
+            placeholder="Rechnungen suchen"/>
         </label>
         <div style={{display:"flex",gap:10,alignItems:"center",position:"relative"}}>
           <button className="btn btn-primary sb-hide" onClick={()=>{setMobileNav(false);onNewInvoice?onNewInvoice():go("invoices");}} style={{height:40}}>
@@ -1244,10 +1287,10 @@ function Dashboard({user,org,notify,onNav}){
               style={{flex:1,height:d.inc?Math.max(4,(d.inc/maxVal)*108):2,background:d.inc?T.accent:T.bgMuted,borderRadius:'3px 3px 0 0',transition:'height .3s'}}/>
           ))}
         </div>
-        <div style={{height:1,background:'#D8D4C8'}}/>
+        <div style={{height:1,background:'#D3DCEA'}}/>
         <div style={{display:'flex',alignItems:'flex-start',gap:4,height:48}}>
           {days.map((d,i)=>(
-            <div key={i} style={{flex:1,height:d.out?Math.max(4,(d.out/maxVal)*46):0,background:'#B9B3A5',borderRadius:'0 0 3px 3px'}}/>
+            <div key={i} style={{flex:1,height:d.out?Math.max(4,(d.out/maxVal)*46):0,background:'#F0A93B',borderRadius:'0 0 3px 3px'}}/>
           ))}
         </div>
         <div style={{display:'flex',justifyContent:'space-between',fontSize:11.5,color:T.textMuted,marginTop:8}}>
@@ -1273,10 +1316,10 @@ function Dashboard({user,org,notify,onNav}){
     </span>
   );
   const kpis=[
-    {label:'Gesendet',   value:fmtNum(stats?.outbound_total||0), foot:'Ausgangsrechnungen', chart:weekData, nav:'invoices'},
-    {label:'Empfangen',  value:fmtNum(stats?.inbound_total||0),  foot:'Automatisch erfasst', nav:'inbound'},
-    {label:'Offene Forderungen', value:fmtEUR(cashflow?.open_receivables||0), foot:cashflow?.due_this_week_in>0?`${fmtEUR(cashflow.due_this_week_in)} fällig diese Woche`:'Noch nicht bezahlt', nav:'invoices'},
-    {label:'Überfällig', value:fmtNum(overdueCount), foot:overdueCount>0?'Zahlungserinnerung senden':'Nichts überfällig', danger:overdueCount>0, ok:overdueCount===0, nav:'invoices'},
+    {label:'Gesendet', icon:'invoices', tone:'blue',   value:fmtNum(stats?.outbound_total||0), foot:'Ausgangsrechnungen', chart:weekData, nav:'invoices'},
+    {label:'Empfangen', icon:'inbound', tone:'teal',  value:fmtNum(stats?.inbound_total||0),  foot:'Automatisch erfasst', nav:'inbound'},
+    {label:'Offene Forderungen', icon:'steuerberater', tone:'purple', value:fmtEUR(cashflow?.open_receivables||0), foot:cashflow?.due_this_week_in>0?`${fmtEUR(cashflow.due_this_week_in)} fällig diese Woche`:'Noch nicht bezahlt', nav:'invoices'},
+    {label:'Überfällig', icon:'archive', tone:overdueCount>0?'red':'green', value:fmtNum(overdueCount), foot:overdueCount>0?'Zahlungserinnerung senden':'Nichts überfällig', danger:overdueCount>0, ok:overdueCount===0, nav:'invoices'},
   ];
 
   return(<div className="fi" style={{display:'flex',flexDirection:'column',gap:24}}>
@@ -1293,7 +1336,7 @@ function Dashboard({user,org,notify,onNav}){
     </div>
 
     {/* Persönliche E-Rechnungs-Adresse */}
-    <section style={{display:'flex',alignItems:'center',gap:20,padding:'20px 24px',background:T.brand,borderRadius:16,color:'#fff',flexWrap:'wrap'}}>
+    <section style={{display:'flex',alignItems:'center',gap:20,padding:'20px 24px',background:T.heroGrad,borderRadius:16,boxShadow:T.shadow2,color:'#fff',flexWrap:'wrap'}}>
       <div className="hide-mobile" style={{width:44,height:44,borderRadius:12,background:'rgba(255,255,255,.08)',border:'1px solid rgba(255,255,255,.12)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
         <svg width="20" height="20" viewBox="0 0 16 16" fill="none"><rect x="2" y="3.5" width="12" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.4"/><path d="M2.5 4.5L8 8.5l5.5-4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
       </div>
@@ -1330,7 +1373,7 @@ function Dashboard({user,org,notify,onNav}){
       :kpis.map((k,i)=>(
         <button key={i} className="card card-link" onClick={()=>onNav(k.nav)}
           style={{padding:20,display:'flex',flexDirection:'column',gap:14,textAlign:'left',fontFamily:F.ui,color:T.textPrimary,borderColor:k.danger?T.redBdr:undefined}}>
-          <div style={{display:'flex',justifyContent:'space-between',width:'100%',fontSize:13,color:T.textMuted,fontWeight:500}}><span>{k.label}</span><Arrow/></div>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',width:'100%',fontSize:13,color:T.textSecondary,fontWeight:500}}><span style={{display:'flex',alignItems:'center',gap:10,minWidth:0}}><span className="kpi-icon" style={{background:T[`${k.tone}Bg`],color:T[k.tone]}}>{NAV_ICONS[k.icon]}</span><span>{k.label}</span></span><span className="hide-mobile"><Arrow/></span></div>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-end',width:'100%',gap:8}}>
             <span className="stat-num" style={{color:k.danger?T.redText:T.textPrimary,fontSize:'clamp(22px,2.4vw,30px)'}}>{k.value}</span>
             {k.chart&&<MiniChart data={k.chart} height={28} color={T.accent}/>}
@@ -1384,7 +1427,7 @@ function Dashboard({user,org,notify,onNav}){
             <div className="caption" style={{marginTop:3}}>Nächste 30 Tage · aus den Fälligkeiten Ihrer Rechnungen</div>
           </div>
           <div style={{display:'flex',gap:28}}>
-            {[['Einnahmen',inflowSum,T.accent],['Ausgaben',outflowSum,'#B9B3A5']].map(([l,v,c])=>(
+            {[['Einnahmen',inflowSum,T.accent],['Ausgaben',outflowSum,'#F0A93B']].map(([l,v,c])=>(
               <div key={l} style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:2}}>
                 <span style={{display:'flex',alignItems:'center',gap:6,fontSize:12,color:T.textMuted}}><span style={{width:8,height:8,borderRadius:2,background:c}}/>{l}</span>
                 <span style={{fontSize:17,fontWeight:600}}>{loading?'—':fmtEUR(v)}</span>
@@ -1425,7 +1468,7 @@ function Dashboard({user,org,notify,onNav}){
         <button className="btn btn-sm" style={{background:'transparent',color:T.accent,padding:'6px 4px'}} onClick={()=>onNav('invoices')}>Alle anzeigen →</button>
       </div>
       <div style={{overflowX:'auto'}}>
-      <table className="table">
+      <table className="table table-cards">
         <thead><tr>{['Nummer','Empfänger','Format','Status','Erstellt','Betrag'].map((h,i)=><th key={h} style={{paddingLeft:i===0?24:16,paddingRight:i===5?24:16,textAlign:i===5?'right':'left',borderTop:`1px solid ${T.bgMuted}`}}>{h}</th>)}</tr></thead>
         <tbody>
           {loading?[1,2,3].map(i=><tr key={i}><td colSpan={6} style={{padding:'12px 24px'}}><div className="skeleton" style={{height:14}}/></td></tr>)
@@ -1435,12 +1478,12 @@ function Dashboard({user,org,notify,onNav}){
                 <button className="btn btn-primary btn-sm" onClick={()=>onNav('invoices','create')}>Erste Rechnung erstellen</button>
               </td></tr>
             :invoices.slice(0,5).map(inv=><tr key={inv.id} className="tr-hover" tabIndex={0} onClick={()=>onNav('invoices')} onKeyDown={e=>{if(e.key==='Enter')onNav('invoices');}}>
-              <td className="mono" style={{paddingLeft:24,fontSize:12.5,color:T.textSecondary}}>{inv.invoice_number}</td>
-              <td style={{fontWeight:500}}>{inv.buyer_name||'—'}</td>
-              <td><span className="tag">{inv.format?.toUpperCase()}</span></td>
-              <td><StatusBadge status={inv.effective_status||inv.status}/></td>
-              <td style={{color:T.textMuted,fontSize:12.5}}>{fmtAgo(inv.created_at)}</td>
-              <td style={{paddingRight:24,textAlign:'right',fontWeight:600}}>{fmtEUR(inv.amount_gross)}</td>
+              <td data-label="Nummer" data-m="sub" className="mono" style={{paddingLeft:24,fontSize:12.5,color:T.textSecondary}}>{inv.invoice_number}</td>
+              <td data-label="Empfänger" data-m="title" style={{fontWeight:500}}>{inv.buyer_name||'—'}</td>
+              <td data-label="Format"><span className="tag">{inv.format?.toUpperCase()}</span></td>
+              <td data-label="Status" data-m="status"><StatusBadge status={inv.effective_status||inv.status}/></td>
+              <td data-label="Erstellt" style={{color:T.textMuted,fontSize:12.5}}>{fmtAgo(inv.created_at)}</td>
+              <td data-label="Betrag" data-m="amount" style={{paddingRight:24,textAlign:'right',fontWeight:600}}>{fmtEUR(inv.amount_gross)}</td>
             </tr>)
           }
         </tbody>
@@ -1625,19 +1668,19 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
           <div style={{fontSize:11,fontWeight:700,color:T.textMuted,letterSpacing:.5,textTransform:"uppercase"}}>Empfänger</div>
           {customers.length>0&&(
             <select className="select" style={{width:200,fontSize:12.5,padding:"5px 10px"}} value="" onChange={e=>pickCustomer(e.target.value)}>
-              <option value="">Bestehenden Kunden wählen…</option>
+              <option value="">Kunde wählen…</option>
               {customers.map(c=><option key={c.id} value={c.id}>{c.name}{c.city?` · ${c.city}`:''}</option>)}
             </select>
           )}
         </div>
-                {[["buyer_name","Firma"],["buyer_address","Straße"],["buyer_zip","PLZ"],["buyer_city","Stadt"],["buyer_country","Land"],["buyer_email","Email"]].map(([k,l])=>(<div key={k}><label className="label">{l}</label><input className="input" value={form[k]||''} onChange={e=>{upd(k,e.target.value);if(fieldErrors[k])setFieldErrors(p=>({...p,[k]:false}));}} placeholder={l} style={{borderColor:fieldErrors[k]?T.red:undefined}}/></div>))}
+                {[["buyer_name","Firma"],["buyer_address","Straße"],["buyer_zip","PLZ"],["buyer_city","Stadt"],["buyer_country","Land"],["buyer_email","E-Mail"]].map(([k,l])=>(<div key={k} style={{marginBottom:13}}><label className="label">{l}</label><input className="input" value={form[k]||''} onChange={e=>{upd(k,e.target.value);if(fieldErrors[k])setFieldErrors(p=>({...p,[k]:false}));}} placeholder={l} style={{borderColor:fieldErrors[k]?T.red:undefined}}/></div>))}
         <div style={{fontSize:11,color:T.textMuted,marginTop:10}}>Neue Empfänger werden automatisch als Kunde gespeichert und stehen beim nächsten Mal zur Auswahl.</div>
       </div>
     </div>
     <div className="card" style={{padding:20,marginBottom:12}}>
       <div style={{fontSize:11,fontWeight:700,color:T.textMuted,letterSpacing:.5,textTransform:"uppercase",marginBottom:12}}>Positionen</div>
-      <div style={{display:"grid",gridTemplateColumns:"3fr 70px 130px 80px 32px",gap:7,marginBottom:8}}>{["Beschreibung","Menge","Einzelpreis","MwSt.",""].map((h,i)=><div key={i} style={{fontSize:10.5,color:T.textMuted,fontWeight:600,letterSpacing:.3,textTransform:"uppercase"}}>{h}</div>)}</div>
-      {form.line_items.map((item,idx)=><div key={idx} style={{display:"grid",gridTemplateColumns:"3fr 70px 130px 80px 32px",gap:7,marginBottom:6}}>
+      <div className="li-row li-head" style={{marginBottom:8}}>{["Beschreibung","Menge","Einzelpreis","MwSt.",""].map((h,i)=><div key={i} style={{fontSize:10.5,color:T.textMuted,fontWeight:600,letterSpacing:.3,textTransform:"uppercase"}}>{h}</div>)}</div>
+      {form.line_items.map((item,idx)=><div key={idx} className="li-row" style={{marginBottom:6}}>
         <input className="input" value={item.description} onChange={e=>updItem(idx,"description",e.target.value)} placeholder="Leistungsbeschreibung..."/>
         <input className="input" type="number" min="0" value={item.quantity} onChange={e=>updItem(idx,"quantity",e.target.value)}/>
         <input className="input" type="number" min="0" step="0.01" value={item.unit_price} onChange={e=>updItem(idx,"unit_price",e.target.value)}/>
@@ -1653,7 +1696,7 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
         </div>
       </div>
     </div>
-    <div style={{display:"flex",justifyContent:"flex-end",gap:10,marginBottom:16}}>
+    <div className="form-actions" style={{display:"flex",justifyContent:"flex-end",flexWrap:"wrap",gap:10,marginBottom:16}}>
       <button className="btn btn-outline" style={{fontSize:13.5,padding:"10px 20px"}} disabled={saving||generating} onClick={async()=>{
         try{
           const res=await fetch(`${API_BASE}/invoices/preview-pdf`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${api._token}`},body:JSON.stringify(form)});
@@ -1705,7 +1748,7 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
         const active=filter===k;
         const count=k==="all"?invoices.length:invoices.filter(i=>i.status===k).length;
         return(<button key={k} role="tab" aria-selected={active} onClick={()=>setFilter(k)} className="btn"
-          style={{height:32,padding:"0 12px",borderRadius:7,fontSize:13,fontWeight:active?600:500,background:active?T.bg:"transparent",color:k==="error"&&count>0?T.redText:active?T.textPrimary:T.textSecondary,boxShadow:active?"0 1px 2px rgba(15,23,41,.08)":"none"}}>
+          style={{height:32,padding:"0 12px",borderRadius:7,fontSize:13,fontWeight:active?600:500,background:active?T.bg:"transparent",color:k==="error"&&count>0?T.redText:active?T.textPrimary:T.textSecondary,boxShadow:active?"0 1px 2px rgba(11,21,51,.08)":"none"}}>
           {l}<span style={{color:T.textMuted,fontWeight:500}}>{count}</span>
         </button>);
       })}
@@ -1720,10 +1763,19 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
       <span className="caption">{filtered.length} Treffer</span>
     </div>}
 
+    {invoices.length>1&&<select className="select mobile-sort" aria-label="Sortierung" value={`${sort.key}:${sort.dir}`} onChange={e=>{const[key,dir]=e.target.value.split(":");setSort({key,dir});}}>
+      <option value="created_at:desc">Neueste zuerst</option>
+      <option value="created_at:asc">Älteste zuerst</option>
+      <option value="amount_gross:desc">Höchster Betrag zuerst</option>
+      <option value="amount_gross:asc">Niedrigster Betrag zuerst</option>
+      <option value="invoice_number:asc">Nummer aufsteigend</option>
+      <option value="invoice_number:desc">Nummer absteigend</option>
+    </select>}
+
     <div className="list-detail">
       <div className="card" style={{flex:1,minWidth:0,overflow:"hidden",alignSelf:"flex-start"}}>
         <div style={{overflowX:"auto"}}>
-        <table className="table">
+        <table className="table table-cards">
           <thead><tr><SortTh k="invoice_number">Nummer</SortTh><th>Empfänger</th><th>Status</th><SortTh k="created_at">Datum</SortTh><SortTh k="amount_gross">Betrag</SortTh></tr></thead>
           <tbody>
             {loading?[1,2,3,4].map(i=><tr key={i}><td colSpan={5}><div className="skeleton" style={{height:14}}/></td></tr>)
@@ -1732,12 +1784,12 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
               const st=inv.effective_status||inv.status;
               return(<tr key={inv.id} className="tr-hover" tabIndex={0} aria-selected={sel}
                 onClick={()=>openDetail(inv)} onKeyDown={e=>{if(e.key==="Enter")openDetail(inv);}}
-                style={{background:sel?"#F3F5FD":undefined,boxShadow:sel?`inset 3px 0 0 ${T.accent}`:undefined}}>
-                <td className="mono" style={{fontSize:12.5,color:T.textSecondary,whiteSpace:"nowrap"}}>{inv.invoice_number}</td>
-                <td><div style={{fontWeight:600}}>{inv.buyer_name||"—"}</div><div className="caption" style={{fontSize:12}}>{inv.format?{xrechnung:"XRechnung",zugferd:"ZUGFeRD",facturx:"Factur-X",peppol:"Peppol"}[inv.format]||inv.format.toUpperCase():"—"}{inv.due_date?` · fällig ${fmtDate(inv.due_date)}`:""}</div></td>
-                <td><StatusBadge status={st}/></td>
-                <td style={{fontSize:12.5,color:T.textMuted,whiteSpace:"nowrap"}}>{fmtDate(inv.created_at)}</td>
-                <td style={{fontWeight:600,textAlign:"right",whiteSpace:"nowrap"}}>{fmtEUR(inv.amount_gross)}</td>
+                style={{background:sel?"#EEF3FF":undefined,boxShadow:sel?`inset 3px 0 0 ${T.accent}`:undefined}}>
+                <td data-label="Nummer" data-m="sub" className="mono" style={{fontSize:12.5,color:T.textSecondary,whiteSpace:"nowrap"}}>{inv.invoice_number}</td>
+                <td data-label="Empfänger" data-m="title"><div style={{fontWeight:600}}>{inv.buyer_name||"—"}</div><div className="caption" style={{fontSize:12}}>{inv.format?{xrechnung:"XRechnung",zugferd:"ZUGFeRD",facturx:"Factur-X",peppol:"Peppol"}[inv.format]||inv.format.toUpperCase():"—"}{inv.due_date?` · fällig ${fmtDate(inv.due_date)}`:""}</div></td>
+                <td data-label="Status" data-m="status"><StatusBadge status={st}/></td>
+                <td data-label="Datum" style={{fontSize:12.5,color:T.textMuted,whiteSpace:"nowrap"}}>{fmtDate(inv.created_at)}</td>
+                <td data-label="Betrag" data-m="amount" style={{fontWeight:600,textAlign:"right",whiteSpace:"nowrap"}}>{fmtEUR(inv.amount_gross)}</td>
               </tr>);
             })}
             {!loading&&filtered.length===0&&invoices.length===0&&<tr><td colSpan={5} style={{padding:0}}>
@@ -1796,7 +1848,7 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
             const isErr=(log.action||"").includes("failed")||(log.action||"").includes("error");
             return(<div key={log.id||i} style={{display:"flex",gap:14}}>
               <div style={{display:"flex",flexDirection:"column",alignItems:"center",width:12,flexShrink:0}}>
-                <span style={{width:10,height:10,borderRadius:999,marginTop:5,background:isErr?T.red:i===0?T.accent:"#B9B3A5"}}/>
+                <span style={{width:10,height:10,borderRadius:999,marginTop:5,background:isErr?T.red:i===0?T.accent:"#F0A93B"}}/>
                 {i<arr.length-1&&<span style={{width:1,flex:1,background:T.bgBorder}}/>}
               </div>
               <div style={{paddingBottom:i<arr.length-1?14:0,minWidth:0}}>
@@ -2113,7 +2165,7 @@ function DokumentenScanner({ notify }) {
       <h2 style={{fontSize:22,fontWeight:700,color:T.textPrimary,marginBottom:8,letterSpacing:'-.025em'}}>Wird analysiert...</h2>
       <p style={{fontSize:14,color:T.textMuted,marginBottom:28,lineHeight:1.6}}>Rechnungsfelder werden erkannt und validiert.</p>
       <div style={{background:T.bgMuted,borderRadius:6,height:8,overflow:'hidden',marginBottom:8}}>
-        <div style={{height:'100%',width:`${progress}%`,background:`linear-gradient(90deg,${T.accent},#9FB2F5)`,borderRadius:6,transition:'width .3s ease'}}/>
+        <div style={{height:'100%',width:`${progress}%`,background:`linear-gradient(90deg,${T.accent},#8FB4FF)`,borderRadius:6,transition:'width .3s ease'}}/>
       </div>
       <div style={{fontSize:12.5,color:T.textMuted,marginBottom:28}}>{progress}% abgeschlossen</div>
       <div style={{display:'flex',flexDirection:'column',gap:8}}>
@@ -2276,6 +2328,8 @@ function InboundScreen({notify, org}){
 
   const openReview = async (inv) => {
     setReviewInv(inv); setReviewEdit({}); setReviewVendor(null);
+    // Auf Handy und Tablet steht die Prüfansicht über der Liste — dorthin springen
+    if(window.matchMedia('(max-width:1100px)').matches) setTimeout(()=>document.querySelector('.review-pane')?.scrollIntoView({block:'start'}),60);
     try {
       const d = await api.getInboundDetail(inv.id);
       setReviewInv(d.invoice); setReviewVendor(d.vendor);
@@ -2443,13 +2497,13 @@ function InboundScreen({notify, org}){
       )}
 
       {/* Split-Pane: Tabelle + Review-Detail */}
-      <div style={{display:'flex',gap:14,alignItems:'flex-start'}}>
+      <div className={`review-split ${reviewInv?"is-open":""}`} style={{display:'flex',gap:14,alignItems:'flex-start'}}>
       <div style={{flex:reviewInv?'1 1 46%':'1 1 100%',minWidth:0,transition:'flex .3s cubic-bezier(.16,1,.3,1)'}}>
       {loading ? (
         <div style={{textAlign:'center',padding:40}}><Spinner size={24} color={T.accent}/></div>
       ) : (
         <div className="card">
-          <table className="table">
+          <table className="table table-cards">
             <thead><tr>
               {['Absender','Rechnungsnr.','Betrag','Fälligkeit','Format','Status','Aktionen'].map(h=><th key={h}>{h}</th>)}
             </tr></thead>
@@ -2458,32 +2512,32 @@ function InboundScreen({notify, org}){
                 const dk = discountInfo[inv.id];
                 return (
                 <tr key={inv.id} className="tr-hover" onClick={()=>openReview(inv)} style={{cursor:'pointer',background:reviewInv?.id===inv.id?T.accentLight:undefined}}>
-                  <td>
+                  <td data-label="Absender" data-m="title">
                     <div style={{fontWeight:600,fontSize:13,color:T.textPrimary}}>{inv.sender_name||'Unbekannt'}</div>
                     <div style={{fontSize:11,color:T.textMuted}}>{inv.sender_email||''}</div>
                     {dk?.active&&<span style={{fontSize:10,background:'#fef3c7',color:'#92400e',borderRadius:3,padding:'1px 5px',fontWeight:700}}>💰 Skonto</span>}
                   </td>
-                  <td style={{fontFamily:F.mono,fontSize:12,fontWeight:600}}>{inv.invoice_number||'-'}</td>
-                  <td>
+                  <td data-label="Rechnungsnr." data-m="sub" style={{fontFamily:F.mono,fontSize:12,fontWeight:600}}>{inv.invoice_number||'-'}</td>
+                  <td data-label="Betrag" data-m="amount">
                     <div style={{fontWeight:700}}>{inv.amount?fmtEUR(inv.amount):'-'}</div>
                     {dk?.active&&<div style={{fontSize:11,color:'#16a34a',fontWeight:600}}>-{fmtEUR(dk.savingEur)} Skonto</div>}
                   </td>
-                  <td style={{fontSize:12,color:inv.due_date&&new Date(inv.due_date)<new Date()?T.red:T.textMuted}}>
+                  <td data-label="Fälligkeit" style={{fontSize:12,color:inv.due_date&&new Date(inv.due_date)<new Date()?T.red:T.textMuted}}>
                     {inv.due_date?new Date(inv.due_date).toLocaleDateString('de-DE'):'-'}
                   </td>
-                  <td><span style={{background:T.bgMuted,color:T.textSecondary,borderRadius:4,padding:'2px 7px',fontSize:11,fontWeight:700,fontFamily:F.mono}}>{(inv.format||'?').toUpperCase()}</span></td>
-                  <td><StatusBadge status={inv.status==='bezahlt'?'delivered':inv.validation_passed?'validated':'error'}/></td>
-                  <td>
+                  <td data-label="Format"><span style={{background:T.bgMuted,color:T.textSecondary,borderRadius:4,padding:'2px 7px',fontSize:11,fontWeight:700,fontFamily:F.mono}}>{(inv.format||'?').toUpperCase()}</span></td>
+                  <td data-label="Status" data-m="status"><StatusBadge status={inv.status==='bezahlt'?'delivered':inv.validation_passed?'validated':'error'}/></td>
+                  <td data-label="Aktionen" data-m="actions">
                     <div style={{display:'flex',gap:5,flexWrap:'wrap'}} onClick={e=>e.stopPropagation()}>
-                      {(inv.has_xml||inv.format==='pdf')&&<button className="btn btn-ghost btn-sm" onClick={()=>api.openInboundPDF(inv.id).catch(e=>notify(e.message,'error'))}>📄 PDF</button>}
+                      {(inv.has_xml||inv.format==='pdf')&&<button className="btn btn-ghost btn-sm" onClick={()=>api.openInboundPDF(inv.id).catch(e=>notify(e.message,'error'))}>PDF</button>}
                       {inv.status!=='bezahlt'&&inv.seller_iban&&(
                         <button className="btn btn-sm btn-primary" style={{fontSize:11,padding:'3px 8px'}}
                           onClick={()=>setSepaModal({...inv,_applyDiscount:dk?.active||false})}>
-                          💳 Zahlen
+                          Zahlen
                         </button>
                       )}
-                      <button className="btn btn-ghost btn-sm" onClick={()=>{setFwdModal(inv.id);setFwdEmail('');}}>✉</button>
-                      {inv.status!=='bezahlt'&&<button className="btn btn-ghost btn-sm" onClick={async()=>{ await api.markInboundPaid(inv.id); notify('Als bezahlt markiert ✓','success'); load(); }}>✓</button>}
+                      <button className="btn btn-ghost btn-sm" title="Weiterleiten" aria-label="Weiterleiten" onClick={()=>{setFwdModal(inv.id);setFwdEmail('');}}>✉</button>
+                      {inv.status!=='bezahlt'&&<button className="btn btn-ghost btn-sm" title="Als bezahlt markieren" aria-label="Als bezahlt markieren" onClick={async()=>{ await api.markInboundPaid(inv.id); notify('Als bezahlt markiert ✓','success'); load(); }}>✓</button>}
                     </div>
                   </td>
                 </tr>
@@ -2524,7 +2578,7 @@ function InboundScreen({notify, org}){
           </div>
         );
         return (
-        <div className="card fi" style={{flex:'1 1 54%',minWidth:340,position:'sticky',top:14,maxHeight:'calc(100vh - 90px)',overflowY:'auto'}}>
+        <div className="card fi review-pane" style={{flex:'1 1 54%',minWidth:340,position:'sticky',top:14,maxHeight:'calc(100vh - 90px)',overflowY:'auto'}}>
           {/* Kopf */}
           <div style={{padding:'16px 20px',borderBottom:`1px solid ${T.bgBorder}`,display:'flex',justifyContent:'space-between',alignItems:'flex-start'}}>
             <div>
@@ -2895,7 +2949,7 @@ function BusinessScreen({notify,onOpenInvoice}){
         </div>
       </div>
     </div>
-    <div style={{display:"flex",justifyContent:"flex-end",gap:10,marginBottom:16}}>
+    <div className="form-actions" style={{display:"flex",justifyContent:"flex-end",flexWrap:"wrap",gap:10,marginBottom:16}}>
       <button className="btn btn-ghost" onClick={()=>{setView("list");setWarnings([]);}}>Abbrechen</button>
       <button className="btn btn-primary" style={{padding:"10px 24px"}} onClick={create} disabled={busy}>{busy?<><Spinner color="#fff" size={14}/>&nbsp;Legt an…</>:`${DOC_LABELS[form.doc_type]} anlegen →`}</button>
     </div>
@@ -2944,17 +2998,17 @@ function BusinessScreen({notify,onOpenInvoice}){
         <div className="card" style={{gridColumn:"1 / -1"}}>
           <div style={{padding:"13px 18px",borderBottom:`1px solid ${T.bgBorder}`,fontSize:13,fontWeight:700,color:T.textPrimary}}>Positionen</div>
           <div style={{overflowX:"auto"}}>
-          <table className="table">
+          <table className="table table-cards">
             <thead><tr>{["Pos.","Beschreibung","Menge","Einzelpreis","Steuer","Netto"].map(h=><th key={h}>{h}</th>)}</tr></thead>
             <tbody>
               {(d.items||[]).map(it=>(
                 <tr key={it.id||it.position}>
-                  <td style={{color:T.textMuted,fontFamily:F.mono,fontSize:12}}>{it.position}</td>
-                  <td style={{fontWeight:500}}>{it.description}</td>
-                  <td>{parseFloat(it.quantity)}</td>
-                  <td>{fmtEUR(it.unit_price)}</td>
-                  <td><span style={{fontFamily:F.mono,fontSize:11,background:T.bgMuted,borderRadius:4,padding:"2px 6px",color:T.textSecondary}}>{it.tax_code}</span></td>
-                  <td style={{fontWeight:600}}>{fmtEUR(it.net_amount)}</td>
+                  <td data-label="Pos." data-m="sub" style={{color:T.textMuted,fontFamily:F.mono,fontSize:12}}>{it.position}</td>
+                  <td data-label="Beschreibung" data-m="title" style={{fontWeight:500}}>{it.description}</td>
+                  <td data-label="Menge">{parseFloat(it.quantity)}</td>
+                  <td data-label="Einzelpreis">{fmtEUR(it.unit_price)}</td>
+                  <td data-label="Steuer"><span style={{fontFamily:F.mono,fontSize:11,background:T.bgMuted,borderRadius:4,padding:"2px 6px",color:T.textSecondary}}>{it.tax_code}</span></td>
+                  <td data-label="Netto" data-m="amount" style={{fontWeight:600}}>{fmtEUR(it.net_amount)}</td>
                 </tr>
               ))}
             </tbody>
@@ -3017,18 +3071,18 @@ function BusinessScreen({notify,onOpenInvoice}){
     </div>
     <div className="card">
       <div style={{overflowX:"auto"}}>
-      <table className="table">
+      <table className="table table-cards">
         <thead><tr>{["Beleg","Art","Partner","Datum","Brutto","Status"].map(h=><th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {loading?[1,2,3].map(i=><tr key={i}><td colSpan={6}><div className="skeleton" style={{height:14}}/></td></tr>)
           :filtered.map(d=>(
             <tr key={d.id} className="tr-hover" style={{cursor:"pointer"}} onClick={()=>openDetail(d.id)}>
-              <td style={{fontWeight:600,fontFamily:F.mono,fontSize:12.5,color:T.textPrimary}}>{d.doc_number}</td>
-              <td><span className="badge badge-purple" style={{fontSize:10.5}}>{DOC_LABELS[d.doc_type]}</span></td>
-              <td>{d.partner_name||"—"}</td>
-              <td style={{fontSize:12.5,color:T.textMuted}}>{d.doc_date?new Date(d.doc_date).toLocaleDateString("de-DE"):"—"}</td>
-              <td style={{fontWeight:600}}>{fmtEUR(d.amount_gross)}</td>
-              <td><StatusBadge status={d.status}/></td>
+              <td data-label="Beleg" data-m="sub" style={{fontWeight:600,fontFamily:F.mono,fontSize:12.5,color:T.textPrimary}}>{d.doc_number}</td>
+              <td data-label="Art"><span className="badge badge-purple" style={{fontSize:10.5}}>{DOC_LABELS[d.doc_type]}</span></td>
+              <td data-label="Partner" data-m="title">{d.partner_name||"—"}</td>
+              <td data-label="Datum" style={{fontSize:12.5,color:T.textMuted}}>{d.doc_date?new Date(d.doc_date).toLocaleDateString("de-DE"):"—"}</td>
+              <td data-label="Brutto" data-m="amount" style={{fontWeight:600}}>{fmtEUR(d.amount_gross)}</td>
+              <td data-label="Status" data-m="status"><StatusBadge status={d.status}/></td>
             </tr>
           ))}
           {!loading&&filtered.length===0&&(
@@ -3085,19 +3139,19 @@ function ItemsScreen({notify}){
     </div>
     <div className="card">
       <div style={{overflowX:"auto"}}>
-      <table className="table">
+      <table className="table table-cards">
         <thead><tr>{["Artikel-Nr.","Name","Einheit","Einzelpreis","Steuer","ERP-Ref.",""].map(h=><th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {loading?[1,2].map(i=><tr key={i}><td colSpan={7}><div className="skeleton" style={{height:14}}/></td></tr>)
           :items.map(it=>(
             <tr key={it.id} className="tr-hover" style={{cursor:"pointer"}} onClick={()=>setModal({...it})}>
-              <td style={{fontFamily:F.mono,fontSize:12,color:T.textMuted}}>{it.item_number||"—"}</td>
-              <td style={{fontWeight:600,color:T.textPrimary}}>{it.name}</td>
-              <td style={{fontSize:12.5}}>{it.unit==="HUR"?"Stunde":it.unit==="C62"?"Stück":it.unit}</td>
-              <td style={{fontWeight:600}}>{fmtEUR(it.unit_price)}</td>
-              <td><span style={{fontFamily:F.mono,fontSize:11,background:T.bgMuted,borderRadius:4,padding:"2px 6px",color:T.textSecondary}}>{it.tax_code}</span></td>
-              <td style={{fontSize:12,color:T.textMuted,fontFamily:F.mono}}>{it.external_ref||"—"}</td>
-              <td onClick={e=>e.stopPropagation()}><button className="btn btn-danger btn-sm" onClick={()=>remove(it.id)}>Deaktivieren</button></td>
+              <td data-label="Artikel-Nr." data-m="sub" style={{fontFamily:F.mono,fontSize:12,color:T.textMuted}}>{it.item_number||"—"}</td>
+              <td data-label="Name" data-m="title" style={{fontWeight:600,color:T.textPrimary}}>{it.name}</td>
+              <td data-label="Einheit" style={{fontSize:12.5}}>{it.unit==="HUR"?"Stunde":it.unit==="C62"?"Stück":it.unit}</td>
+              <td data-label="Einzelpreis" data-m="amount" style={{fontWeight:600}}>{fmtEUR(it.unit_price)}</td>
+              <td data-label="Steuer"><span style={{fontFamily:F.mono,fontSize:11,background:T.bgMuted,borderRadius:4,padding:"2px 6px",color:T.textSecondary}}>{it.tax_code}</span></td>
+              <td data-label="ERP-Ref." style={{fontSize:12,color:T.textMuted,fontFamily:F.mono}}>{it.external_ref||"—"}</td>
+              <td data-label="" data-m="actions" onClick={e=>e.stopPropagation()}><button className="btn btn-danger btn-sm" onClick={()=>remove(it.id)}>Deaktivieren</button></td>
             </tr>
           ))}
           {!loading&&items.length===0&&(
@@ -3324,17 +3378,17 @@ function ERPScreen({moduleKey,notify}){
 
     {res.special==="co_report"?(
       <div className="card" style={{padding:0,overflow:"hidden"}}>
-        <div style={{overflowX:"auto"}}><table style={{width:"100%"}}>
+        <div style={{overflowX:"auto"}}><table className="table table-cards">
           <thead><tr><th>Kostenstelle</th><th>Bezeichnung</th><th style={{textAlign:"right"}}>Budget (Soll)</th><th style={{textAlign:"right"}}>Ist</th><th style={{textAlign:"right"}}>Abweichung</th></tr></thead>
           <tbody>
             {loading?<tr><td colSpan={5} style={{padding:20}}><Spinner/></td></tr>
             :!(report?.rows||[]).length?<tr><td colSpan={5} style={{padding:20,color:T.textMuted,fontSize:13}}>Keine Kostenstellen — unter FI/Controlling anlegen (Budgets-Tab braucht die Kostenstellen-ID).</td></tr>
             :report.rows.map(r=>(
               <tr key={r.id}>
-                <td style={{fontFamily:F.mono}}>{r.code}</td><td>{r.name}</td>
-                <td style={{textAlign:"right"}}>{r.budget.toLocaleString("de-DE")} €</td>
-                <td style={{textAlign:"right"}}>{r.actual.toLocaleString("de-DE")} €</td>
-                <td style={{textAlign:"right",color:r.deviation>0?"#DC2626":"#059669",fontWeight:600}}>{r.deviation>0?"+":""}{r.deviation.toLocaleString("de-DE")} €</td>
+                <td data-label="Kostenstelle" data-m="sub" style={{fontFamily:F.mono}}>{r.code}</td><td data-label="Bezeichnung" data-m="title">{r.name}</td>
+                <td data-label="Budget (Soll)" style={{textAlign:"right"}}>{r.budget.toLocaleString("de-DE")} €</td>
+                <td data-label="Ist" style={{textAlign:"right"}}>{r.actual.toLocaleString("de-DE")} €</td>
+                <td data-label="Abweichung" style={{textAlign:"right",color:r.deviation>0?"#DC2626":"#059669",fontWeight:600}}>{r.deviation>0?"+":""}{r.deviation.toLocaleString("de-DE")} €</td>
               </tr>))}
           </tbody>
         </table></div>
@@ -3344,15 +3398,15 @@ function ERPScreen({moduleKey,notify}){
         <input className="input" placeholder="Suchen…" value={search} onChange={e=>setSearch(e.target.value)}/>
       </div>
       <div className="card" style={{padding:0,overflow:"hidden"}}>
-        <div style={{overflowX:"auto"}}><table style={{width:"100%"}}>
+        <div style={{overflowX:"auto"}}><table className="table table-cards">
           <thead><tr>{res.fields.slice(0,6).map(f=><th key={f.k}>{f.l}</th>)}<th/></tr></thead>
           <tbody>
             {loading?<tr><td colSpan={7} style={{padding:20}}><Spinner/></td></tr>
             :!rows.length?<tr><td colSpan={7} style={{padding:20,color:T.textMuted,fontSize:13}}>Noch keine Einträge{res.readonly?"":" — legen Sie den ersten mit „+ Neu“ an"}.</td></tr>
             :rows.map(r=>(
               <tr key={r.id} style={{cursor:res.readonly?"default":"pointer"}} onClick={()=>!res.readonly&&setModal({mode:"edit",row:{...r}})}>
-                {res.fields.slice(0,6).map(f=><td key={f.k}>{fmtCell(f,r[f.k])}</td>)}
-                <td style={{textAlign:"right"}}>
+                {res.fields.slice(0,6).map((f,i)=><td key={f.k} data-label={f.l} data-m={i===0?"title":undefined}>{fmtCell(f,r[f.k])}</td>)}
+                <td data-m="actions" style={{textAlign:"right"}}>
                   {res.special==="dms"&&r.has_file&&<button className="btn btn-ghost btn-sm" onClick={e=>{e.stopPropagation();api.downloadFile(`/erp/dms/documents/${r.id}/file`).catch(x=>notify(x.message,"error"));}}>↓</button>}
                   {!res.readonly&&<button className="btn btn-ghost btn-sm" onClick={async e=>{e.stopPropagation();if(!window.confirm("Eintrag löschen/deaktivieren?"))return;try{await api.del(`/erp/${res.key}/${r.id}`);notify("Entfernt ✓","success");load();}catch(x){notify(x.message,"error");}}}>×</button>}
                 </td>
@@ -3569,19 +3623,19 @@ function KundenScreen({notify}){
     </div>
     <div className="card">
       <div style={{overflowX:"auto"}}>
-      <table className="table">
+      <table className="table table-cards">
         <thead><tr>{["Name","USt-IdNr.","Ort","Land","Zahlungsziel","Rechnungen","Letzte Rechnung"].map(h=><th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {loading?[1,2].map(i=><tr key={i}><td colSpan={7}><div className="skeleton" style={{height:14}}/></td></tr>)
           :filtered.map(c=>(
             <tr key={c.id} className="tr-hover" style={{cursor:"pointer"}} onClick={()=>setModal({...c})}>
-              <td style={{fontWeight:600,color:T.textPrimary}}>{c.name}</td>
-              <td style={{fontFamily:F.mono,fontSize:12}}>{c.vat_id||"—"}</td>
-              <td style={{fontSize:12.5}}>{c.city||"—"}</td>
-              <td style={{fontSize:12.5}}>{c.country||"DE"}</td>
-              <td style={{fontSize:12.5}}>{c.payment_terms_days?`${c.payment_terms_days} Tage`:"—"}</td>
-              <td style={{fontWeight:600}}>{c.invoice_count||0}</td>
-              <td style={{fontSize:12,color:T.textMuted}}>{c.last_invoice_at?new Date(c.last_invoice_at).toLocaleDateString("de-DE"):"—"}</td>
+              <td data-label="Name" data-m="title" style={{fontWeight:600,color:T.textPrimary}}>{c.name}</td>
+              <td data-label="USt-IdNr." style={{fontFamily:F.mono,fontSize:12}}>{c.vat_id||"—"}</td>
+              <td data-label="Ort" style={{fontSize:12.5}}>{c.city||"—"}</td>
+              <td data-label="Land" style={{fontSize:12.5}}>{c.country||"DE"}</td>
+              <td data-label="Zahlungsziel" style={{fontSize:12.5}}>{c.payment_terms_days?`${c.payment_terms_days} Tage`:"—"}</td>
+              <td data-label="Rechnungen" style={{fontWeight:600}}>{c.invoice_count||0}</td>
+              <td data-label="Letzte Rechnung" style={{fontSize:12,color:T.textMuted}}>{c.last_invoice_at?new Date(c.last_invoice_at).toLocaleDateString("de-DE"):"—"}</td>
             </tr>
           ))}
           {!loading&&filtered.length===0&&(
@@ -3709,11 +3763,11 @@ function ArchiveScreen({notify}){
       </div>
 
       {/* GoBD Info */}
-      <div style={{background:'linear-gradient(135deg,#ECFDF5 0%,#F8FAFC 100%)',border:`1px solid ${T.greenBdr}`,borderRadius:8,padding:'14px 18px',marginBottom:16,display:'flex',alignItems:'center',gap:14}}>
+      <div style={{background:'linear-gradient(135deg,#E3F8F0 0%,#F4F8FF 100%)',border:`1px solid ${T.greenBdr}`,borderRadius:8,padding:'14px 18px',marginBottom:16,display:'flex',alignItems:'center',flexWrap:'wrap',gap:14}}>
         <div style={{width:36,height:36,borderRadius:8,background:T.green,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><rect x="3" y="9" width="14" height="9" rx="2" stroke="#fff" strokeWidth="1.8"/><path d="M6.5 9V6.5a3.5 3.5 0 017 0V9" stroke="#fff" strokeWidth="1.8" strokeLinecap="round"/></svg>
         </div>
-        <div style={{flex:1}}>
+        <div style={{flex:'1 1 200px'}}>
           <div style={{fontSize:13.5,fontWeight:700,color:T.textPrimary,marginBottom:3}}>Revisionssicheres Archiv — automatisch</div>
           <div style={{fontSize:12.5,color:T.textSecondary}}>Jedes Dokument wird beim Speichern gehasht (SHA-256), unveränderlich in AWS Frankfurt gespeichert und automatisch 10 Jahre aufbewahrt. Jede Änderung ist im Audit-Trail protokolliert.</div>
         </div>
@@ -3722,7 +3776,7 @@ function ArchiveScreen({notify}){
 
       {/* Search + Filter */}
       <div style={{display:'flex',gap:10,marginBottom:14}}>
-        <input className="input" style={{maxWidth:320}} placeholder="Suche nach Nummer, Empfänger..." value={search} onChange={e=>setSearch(e.target.value)}/>
+        <input className="input" style={{maxWidth:320}} placeholder="Nummer, Empfänger" value={search} onChange={e=>setSearch(e.target.value)}/>
         <select className="select" style={{maxWidth:180}} value={filter} onChange={e=>setFilter(e.target.value)}>
           <option value="all">Alle Richtungen</option>
           <option value="outbound">Ausgehend</option>
@@ -3735,20 +3789,20 @@ function ArchiveScreen({notify}){
 
       {/* Archive table */}
       <div className="card">
-        <table className="table">
+        <table className="table table-cards">
           <thead><tr>{['Dokument','Gegenpartei','Betrag','Format','Richtung','Archiviert am','Hash','Aktionen'].map(h=><th key={h}>{h}</th>)}</tr></thead>
           <tbody>
             {loading?[1,2,3].map(i=><tr key={i}><td colSpan={8}><div className="skeleton" style={{height:14}}/></td></tr>)
             :filtered.map(doc=>(
               <tr key={doc.id} className="tr-hover" onClick={()=>setSelected(doc)} style={{cursor:'pointer'}}>
-                <td style={{fontWeight:600,fontFamily:F.mono,fontSize:12,color:T.textPrimary}}>{doc.invoice_number}</td>
-                <td style={{fontSize:13}}>{doc.buyer_name}</td>
-                <td style={{fontWeight:600}}>{fmtEUR(doc.amount_gross)}</td>
-                <td><span style={{background:T.bgMuted,color:T.textSecondary,borderRadius:4,padding:'2px 7px',fontSize:11,fontWeight:700,fontFamily:F.mono}}>{doc.format?.toUpperCase()}</span></td>
-                <td><span className={doc.direction==='inbound'?'badge badge-blue':'badge badge-gray'} style={{fontSize:10.5}}>{doc.direction==='inbound'?'↓ Eingang':'↑ Ausgang'}</span></td>
-                <td style={{fontSize:12,color:T.textMuted,fontFamily:F.mono}}>{doc.archived_at?new Date(doc.archived_at).toLocaleDateString('de-DE'):'—'}</td>
-                <td style={{fontFamily:F.mono,fontSize:10,color:T.textMuted}}>{doc.archive_hash?.substring(0,12)}...</td>
-                <td onClick={e=>e.stopPropagation()}>
+                <td data-label="Dokument" data-m="sub" style={{fontWeight:600,fontFamily:F.mono,fontSize:12,color:T.textPrimary}}>{doc.invoice_number}</td>
+                <td data-label="Gegenpartei" data-m="title" style={{fontSize:13}}>{doc.buyer_name}</td>
+                <td data-label="Betrag" data-m="amount" style={{fontWeight:600}}>{fmtEUR(doc.amount_gross)}</td>
+                <td data-label="Format"><span style={{background:T.bgMuted,color:T.textSecondary,borderRadius:4,padding:'2px 7px',fontSize:11,fontWeight:700,fontFamily:F.mono}}>{doc.format?.toUpperCase()}</span></td>
+                <td data-label="Richtung"><span className={doc.direction==='inbound'?'badge badge-blue':'badge badge-gray'} style={{fontSize:10.5}}>{doc.direction==='inbound'?'↓ Eingang':'↑ Ausgang'}</span></td>
+                <td data-label="Archiviert am" style={{fontSize:12,color:T.textMuted,fontFamily:F.mono}}>{doc.archived_at?new Date(doc.archived_at).toLocaleDateString('de-DE'):'—'}</td>
+                <td data-label="Hash" style={{fontFamily:F.mono,fontSize:10,color:T.textMuted}}>{doc.archive_hash?.substring(0,12)}...</td>
+                <td data-label="Aktionen" data-m="actions" onClick={e=>e.stopPropagation()}>
                   <div style={{display:'flex',gap:5}}>
                     <button className="btn btn-ghost btn-sm" onClick={()=>setSelected(doc)}>Details</button>
                     <button className="btn btn-outline btn-sm" onClick={()=>downloadXml(doc)}>↓ XML</button>
@@ -3976,11 +4030,11 @@ function SettingsScreen({user,org,notify,initialTab}){
         <p style={{fontSize:13,color:T.textMuted}}>Konfigurieren Sie Ihr Konto, Formate und Integrationen.</p>
       </div>
 
-      <div style={{display:'grid',gridTemplateColumns:'200px 1fr',gap:20}}>
+      <div className="settings-layout">
         {/* Sidebar tabs */}
-        <div className="card" style={{padding:'8px',height:'fit-content'}}>
+        <div className="card settings-tabs" role="tablist" aria-label="Einstellungsbereiche" style={{padding:'8px',height:'fit-content'}}>
           {TABS.map(([k,l])=>(
-            <button key={k} onClick={()=>setTab(k)} style={{display:'flex',alignItems:'center',gap:10,width:'100%',textAlign:'left',padding:'9px 11px',marginBottom:2,border:'none',borderRadius:8,cursor:'pointer',fontFamily:F.ui,fontSize:13,fontWeight:tab===k?700:500,color:tab===k?T.accent:T.textSecondary,background:tab===k?T.accentLight:'transparent',transition:'all .15s'}}>
+            <button key={k} role="tab" aria-selected={tab===k} onClick={()=>setTab(k)} style={{display:'flex',alignItems:'center',gap:10,width:'100%',textAlign:'left',padding:'9px 11px',marginBottom:2,border:'none',borderRadius:8,cursor:'pointer',fontFamily:F.ui,fontSize:13,fontWeight:tab===k?700:500,color:tab===k?T.accent:T.textSecondary,background:tab===k?T.accentLight:'transparent',transition:'all .15s'}}>
               <span style={{width:8,height:8,borderRadius:'50%',background:tab===k?T.accent:T.bgBorder,display:'inline-block',flexShrink:0}}/>
               {l}
             </button>
@@ -4310,19 +4364,21 @@ function Placeholder({title,sub,icon="📋"}){return(<div className="fi"><h1 cla
 function AdminShell({user,org,nav,setNav,onBack,children}){
   const isSuper=["demo@invoiq.de","manfred@invoiq.de","demo@invoiq.io","manfred@invoiq.io"].includes(user?.email); // Bestandskonten ggf. noch @invoiq.io
   const items=isSuper?[{section:"Platform"},{key:"overview",icon:"·",label:"Übersicht"},{key:"allinvoices",icon:"·",label:"All Documents"},{key:"users",icon:"·",label:"Users"},{key:"revenue",icon:"·",label:"Revenue"},{section:"System"},{key:"peppol",icon:"·",label:"Peppol"},{key:"apilogs",icon:"·",label:"Audit Logs"}]:[{section:org?.name||"Company"},{key:"overview",icon:"▦",label:"Übersicht"},{key:"myinvoices",icon:"·",label:"Documents"},{key:"myusers",icon:"·",label:"Team"},{key:"billing",icon:"·",label:"Billing"}];
+  const [mobileNav,setMobileNav]=useState(false);
   return(<div style={{display:"flex",minHeight:"100vh",background:T.bgSubtle}}>
-    <aside className="sidebar" style={{background:T.brand}}>
+    {mobileNav&&<div className="mobile-nav-overlay" onClick={()=>setMobileNav(false)}/>}
+    <aside className={`sidebar ${mobileNav?"mobile-open":""}`}>
       <div style={{padding:"14px 14px 10px",borderBottom:"1px solid rgba(255,255,255,.1)"}}><Wordmark size={20} inverted/><div style={{fontSize:10,color:"rgba(255,255,255,.35)",marginTop:7,fontWeight:700,letterSpacing:.5,textTransform:"uppercase"}}>{isSuper?"Super Admin":"Customer Admin"}</div></div>
       <nav style={{flex:1,padding:"6px 8px 0"}}>
         {items.map((item,i)=>item.section?<div key={i} style={{fontSize:10,fontWeight:700,color:"rgba(255,255,255,.28)",letterSpacing:1,textTransform:"uppercase",padding:"11px 10px 3px"}}>{item.section}</div>
-        :<button key={item.key} className={`nav-item ${nav===item.key?"active":""}`} onClick={()=>setNav(item.key)} style={{color:nav===item.key?"#fff":"rgba(255,255,255,.5)",background:nav===item.key?"rgba(255,255,255,.1)":"transparent"}}>
+        :<button key={item.key} className={`nav-item ${nav===item.key?"active":""}`} onClick={()=>{setNav(item.key);setMobileNav(false);}}>
           <span style={{fontSize:12,width:15,textAlign:"center"}}>{item.icon}</span>{item.label}
         </button>)}
       </nav>
-      <div style={{padding:"10px 8px 14px",borderTop:"1px solid rgba(255,255,255,.1)"}}><button className="btn btn-sm" style={{width:"100%",justifyContent:"center",background:"rgba(255,255,255,.08)",color:"rgba(255,255,255,.6)",border:"none",fontSize:12}} onClick={onBack}>← Back to App</button></div>
+      <div style={{padding:"10px 8px 14px",borderTop:"1px solid rgba(255,255,255,.1)"}}><button className="btn btn-sm" style={{width:"100%",justifyContent:"center",background:"rgba(255,255,255,.08)",color:"rgba(255,255,255,.6)",border:"none",fontSize:12}} onClick={onBack}>← Zurück zur App</button></div>
     </aside>
     <div style={{flex:1,display:"flex",flexDirection:"column",minWidth:0}}>
-      <div className="topbar"><div style={{fontSize:13.5,fontWeight:600,color:T.textPrimary}}>{isSuper?"Platform Admin":"Customer Admin"} — {items.find(i=>i.key===nav)?.label||nav}</div><div/><div className="avatar">{(user?.full_name||"M")[0]}</div></div>
+      <div className="topbar"><button className="mobile-menu-btn" onClick={()=>setMobileNav(true)} aria-label="Menü öffnen"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M2 8h12M2 12h12" stroke={T.textSecondary} strokeWidth="1.6" strokeLinecap="round"/></svg></button><div style={{fontSize:13.5,fontWeight:600,color:T.textPrimary}}>{isSuper?"Platform Admin":"Customer Admin"} — {items.find(i=>i.key===nav)?.label||nav}</div><div/><div className="avatar">{(user?.full_name||"M")[0]}</div></div>
       <main style={{flex:1,overflowY:"auto",padding:"24px 28px"}}>{children}</main>
     </div>
   </div>);
@@ -4382,13 +4438,13 @@ function AdminOverview({notify,isSuper}){
         ? <div style={{padding:20}}><div className="skeleton" style={{height:60}}/></div>
         : orgs.length===0
           ? <div style={{padding:28,textAlign:"center",color:T.textMuted,fontSize:13}}>Noch keine Kunden registriert.</div>
-          : <table className="table"><thead><tr>{["Kunde","Plan","Status","Dokumente","MRR"].map(h=><th key={h}>{h}</th>)}</tr></thead>
+          : <table className="table table-cards"><thead><tr>{["Kunde","Plan","Status","Dokumente","MRR"].map(h=><th key={h}>{h}</th>)}</tr></thead>
               <tbody>{orgs.map(org=><tr key={org.id} className="tr-hover">
-                <td><div style={{display:"flex",alignItems:"center",gap:8}}><div className="avatar">{(org.name||"?")[0]}</div><div><div style={{fontWeight:600,fontSize:13}}>{org.name}</div><div style={{fontSize:10.5,color:T.textMuted}}>{org.vat_id||org.slug}</div></div></div></td>
-                <td><StatusBadge status={org.plan}/></td>
-                <td><StatusBadge status={org.status||"active"}/></td>
-                <td><div style={{fontSize:12.5}}>{fmtNum(org.plan_doc_used||0)}/{fmtNum(org.plan_doc_limit||100)}</div><div className="progress" style={{width:60,marginTop:3}}><div className="progress-fill" style={{width:`${Math.min(100,((org.plan_doc_used||0)/(org.plan_doc_limit||100))*100)}%`}}/></div></td>
-                <td style={{fontWeight:600}}>{fmtEUR(org.mrr||0)}</td>
+                <td data-label="Kunde" data-m="title"><div style={{display:"flex",alignItems:"center",gap:8}}><div className="avatar">{(org.name||"?")[0]}</div><div><div style={{fontWeight:600,fontSize:13}}>{org.name}</div><div style={{fontSize:10.5,color:T.textMuted}}>{org.vat_id||org.slug}</div></div></div></td>
+                <td data-label="Plan"><StatusBadge status={org.plan}/></td>
+                <td data-label="Status" data-m="status"><StatusBadge status={org.status||"active"}/></td>
+                <td data-label="Dokumente"><div style={{fontSize:12.5}}>{fmtNum(org.plan_doc_used||0)}/{fmtNum(org.plan_doc_limit||100)}</div><div className="progress" style={{width:60,marginTop:3}}><div className="progress-fill" style={{width:`${Math.min(100,((org.plan_doc_used||0)/(org.plan_doc_limit||100))*100)}%`}}/></div></td>
+                <td data-label="MRR" data-m="amount" style={{fontWeight:600}}>{fmtEUR(org.mrr||0)}</td>
               </tr>)}</tbody>
             </table>
       }
@@ -4412,18 +4468,18 @@ function AdminDocs({notify}){
         <span style={{marginLeft:4,fontSize:10,background:T.bgMuted,padding:"1px 5px",borderRadius:7,color:T.textMuted}}>{s==="all"?invoices.length:invoices.filter(i=>i.status===s).length}</span>
       </button>)}
     </div>
-    <div className="card"><table className="table"><thead><tr>{["Nummer","Empfänger","Betrag","Format","Status","Datum","Aktion"].map(h=><th key={h}>{h}</th>)}</tr></thead>
+    <div className="card"><table className="table table-cards"><thead><tr>{["Nummer","Empfänger","Betrag","Format","Status","Datum","Aktion"].map(h=><th key={h}>{h}</th>)}</tr></thead>
       <tbody>
         {loading?[1,2,3].map(i=><tr key={i}><td colSpan={7}><div className="skeleton" style={{height:14}}/></td></tr>)
         :filtered.length===0?<tr><td colSpan={7} style={{textAlign:"center",padding:24,color:T.textMuted}}>Keine Dokumente</td></tr>
         :filtered.map(inv=><tr key={inv.id} className="tr-hover">
-          <td style={{fontWeight:600,fontFamily:F.mono,fontSize:12}}>{inv.invoice_number}</td>
-          <td style={{fontSize:13}}>{inv.buyer_name||"—"}</td>
-          <td style={{fontWeight:600}}>{fmtEUR(inv.amount_gross)}</td>
-          <td><span style={{background:T.bgMuted,color:T.textSecondary,borderRadius:5,padding:"2px 7px",fontSize:11,fontWeight:700,fontFamily:F.mono}}>{inv.format?.toUpperCase()}</span></td>
-          <td><StatusBadge status={inv.effective_status||inv.status}/></td>
-          <td style={{color:T.textMuted,fontSize:12}}>{inv.created_at?new Date(inv.created_at).toLocaleDateString("de-DE"):"—"}</td>
-          <td></td>
+          <td data-label="Nummer" data-m="sub" style={{fontWeight:600,fontFamily:F.mono,fontSize:12}}>{inv.invoice_number}</td>
+          <td data-label="Empfänger" data-m="title" style={{fontSize:13}}>{inv.buyer_name||"—"}</td>
+          <td data-label="Betrag" data-m="amount" style={{fontWeight:600}}>{fmtEUR(inv.amount_gross)}</td>
+          <td data-label="Format"><span style={{background:T.bgMuted,color:T.textSecondary,borderRadius:5,padding:"2px 7px",fontSize:11,fontWeight:700,fontFamily:F.mono}}>{inv.format?.toUpperCase()}</span></td>
+          <td data-label="Status" data-m="status"><StatusBadge status={inv.effective_status||inv.status}/></td>
+          <td data-label="Datum" style={{color:T.textMuted,fontSize:12}}>{inv.created_at?new Date(inv.created_at).toLocaleDateString("de-DE"):"—"}</td>
+          <td data-label="Aktion" data-m="actions"></td>
         </tr>)}
       </tbody>
     </table></div>
@@ -4440,17 +4496,17 @@ function AdminUsers({notify}){
     <div style={{display:"flex",justifyContent:"space-between",marginBottom:18}}>
       <h1 className="h1">Nutzer</h1>
     </div>
-    <div className="card"><table className="table"><thead><tr>{["Nutzer","Rolle","Organisation","Status","Letzter Login","Aktionen"].map(h=><th key={h}>{h}</th>)}</tr></thead>
+    <div className="card"><table className="table table-cards"><thead><tr>{["Nutzer","Rolle","Organisation","Status","Letzter Login","Aktionen"].map(h=><th key={h}>{h}</th>)}</tr></thead>
       <tbody>
         {loading?[1,2,3].map(i=><tr key={i}><td colSpan={6}><div className="skeleton" style={{height:14}}/></td></tr>)
         :users.length===0?<tr><td colSpan={6} style={{textAlign:"center",padding:24,color:T.textMuted}}>Keine Nutzer gefunden</td></tr>
         :users.map(u=><tr key={u.id} className="tr-hover">
-          <td><div style={{display:"flex",alignItems:"center",gap:8}}><div className="avatar">{(u.full_name||u.email||"?")[0]}</div><div><div style={{fontWeight:600,fontSize:13}}>{u.full_name||"—"}</div><div style={{fontSize:10.5,color:T.textMuted}}>{u.email}</div></div></div></td>
-          <td><StatusBadge status={u.role}/></td>
-          <td style={{fontSize:13,color:T.textSecondary}}>{u.org_name||"—"}</td>
-          <td><StatusBadge status={u.status||"active"}/></td>
-          <td style={{fontSize:12,color:T.textMuted}}>{u.last_login_at?new Date(u.last_login_at).toLocaleDateString("de-DE"):"—"}</td>
-          <td><div style={{display:"flex",gap:5}}>
+          <td data-label="Nutzer" data-m="title"><div style={{display:"flex",alignItems:"center",gap:8}}><div className="avatar">{(u.full_name||u.email||"?")[0]}</div><div><div style={{fontWeight:600,fontSize:13}}>{u.full_name||"—"}</div><div style={{fontSize:10.5,color:T.textMuted}}>{u.email}</div></div></div></td>
+          <td data-label="Rolle"><StatusBadge status={u.role}/></td>
+          <td data-label="Organisation" style={{fontSize:13,color:T.textSecondary}}>{u.org_name||"—"}</td>
+          <td data-label="Status" data-m="status"><StatusBadge status={u.status||"active"}/></td>
+          <td data-label="Letzter Login" style={{fontSize:12,color:T.textMuted}}>{u.last_login_at?new Date(u.last_login_at).toLocaleDateString("de-DE"):"—"}</td>
+          <td data-label="Aktionen" data-m="actions"><div style={{display:"flex",gap:5}}>
             <button className="btn btn-ghost btn-sm" onClick={()=>notify("Passwort-Reset gesendet ✓","success")}>Reset</button>
             {u.role!=="super_admin"&&<button className="btn btn-danger btn-sm" onClick={()=>notify(`${u.full_name} gesperrt`,"error")}>Sperren</button>}
           </div></td>
@@ -5118,17 +5174,17 @@ function InstallPrompt(){
   return(
     <div style={{position:'fixed',bottom:16,left:16,right:16,maxWidth:380,margin:'0 auto',zIndex:9999,
       background:'#fff',borderRadius:14,boxShadow:'0 20px 48px -12px rgba(10,37,64,.22)',
-      border:'1px solid rgba(45,79,214,.2)',padding:'16px 18px',
+      border:'1px solid rgba(31,91,245,.2)',padding:'16px 18px',
       display:'flex',alignItems:'center',gap:13,animation:'drawIn .4s cubic-bezier(.16,1,.3,1)'}}>
-      <div style={{width:44,height:44,borderRadius:11,background:'#635BFF',flexShrink:0,
+      <div style={{width:44,height:44,borderRadius:11,background:T.accent,flexShrink:0,
         display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontWeight:800,fontSize:19,letterSpacing:'-1px'}}>ia</div>
       <div style={{flex:1,minWidth:0}}>
-        <div style={{fontWeight:700,fontSize:13.5,color:'#0A2540'}}>invoiq installieren</div>
-        <div style={{fontSize:12,color:'#697386',lineHeight:1.4}}>
+        <div style={{fontWeight:700,fontSize:13.5,color:T.textPrimary}}>invoiq installieren</div>
+        <div style={{fontSize:12,color:T.textMuted,lineHeight:1.4}}>
           {iosHint?'Tippe auf „Teilen" und dann „Zum Home-Bildschirm".':'Als App auf dem Startbildschirm — schneller Zugriff.'}
         </div>
       </div>
-      {!iosHint&&<button onClick={install} style={{flexShrink:0,background:'#635BFF',color:'#fff',border:'none',
+      {!iosHint&&<button onClick={install} style={{flexShrink:0,background:T.accent,color:'#fff',border:'none',
         borderRadius:8,padding:'8px 14px',fontSize:12.5,fontWeight:700,cursor:'pointer'}}>Installieren</button>}
       <button onClick={dismiss} style={{flexShrink:0,background:'none',border:'none',cursor:'pointer',
         fontSize:18,color:'#9AA5B1',lineHeight:1,padding:4}}>×</button>
