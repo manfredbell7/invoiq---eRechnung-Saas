@@ -213,7 +213,7 @@ function Landing({onEnter,onLegal=()=>{}}){
   ];
   const visibleRows=liveRows.slice(tick%5,(tick%5)+3).concat(liveRows).slice(0,3);
   // Nur was heute wirklich funktioniert — Formate, Exporte, Schnittstellen
-  const integrations=['XRechnung 3.0','ZUGFeRD 2.3','Peppol BIS 3.0','Factur-X','DATEV EXTF-Export','DATEV LODAS','PDF/A-3','SEPA XML','REST API','Webhooks','E-Mail-Versand (Resend)','KI-Beleg-Erkennung'];
+  const integrations=['XRechnung 3.0','ZUGFeRD 2.4','Peppol BIS 3.0','Factur-X','DATEV EXTF-Export','DATEV LODAS','PDF/A-3','SEPA XML','REST API','Webhooks','E-Mail-Versand (Resend)','KI-Beleg-Erkennung'];
 
   const stBadge=(s)=>{
     const m={delivered:[T.green,T.greenBg,T.greenBdr,'Zugestellt'],validated:[T.accent,T.accentLight,T.accentPale,'Validiert'],error:[T.red,T.redBg,T.redBdr,'Fehler'],pending:[T.amber,T.amberBg,T.amberBdr,'Ausstehend']};
@@ -571,7 +571,7 @@ function Landing({onEnter,onLegal=()=>{}}){
               {icon:'📥',step:'Empfang',detail:'XRechnung von Lieferant ABC',status:'done',time:'09:14:03'},
               {icon:'🔍',step:'Parsing & Validierung',detail:'EN 16931 ✓ · Alle Pflichtfelder vorhanden',status:'done',time:'09:14:03'},
               {icon:'📊',step:'DATEV-Export bereit',detail:'CSV für Steuerberater · 1-Klick',status:'done',time:'09:14:04'},
-              {icon:'📒',step:'FI-Buchung',detail:'Debitor an Erlös + USt (SKR03) — automatisch',status:'done',time:'09:14:04'},
+              {icon:'📒',step:'FI-Buchung',detail:'Aufwand + Vorsteuer an Kreditor (SKR03) — automatisch',status:'done',time:'09:14:04'},
               {icon:'🔒',step:'GoBD-Archivierung',detail:'SHA-256 · 10 Jahre gesichert',status:'done',time:'09:14:05'},
             ].map((s,i)=>(
               <div key={i} style={{display:'flex',alignItems:'flex-start',gap:12,padding:'10px 0',borderBottom:i<4?`1px solid ${T.bgSubtle}`:'none',position:'relative'}}>
@@ -4994,7 +4994,7 @@ function Datenschutz({ onBack }) {
       ]}/>
 
       <H>4. GoBD-Archivierung</H>
-      <P>Archivierte Rechnungen werden gemäß §147 AO 10 Jahre aufbewahrt. Die Speicherung erfolgt in AWS Frankfurt (EU-Central-1), verschlüsselt mit SHA-256. Eine vorzeitige Löschung ist aus rechtlichen Gründen nicht möglich.</P>
+      <P>Archivierte Rechnungen werden gemäß §147 AO 10 Jahre aufbewahrt. Die Speicherung erfolgt in AWS Frankfurt (EU-Central-1), verschlüsselt gespeichert und per SHA-256-Hash gegen Veränderung gesichert. Eine vorzeitige Löschung ist aus rechtlichen Gründen nicht möglich.</P>
 
       <H>5. Auftragsverarbeitung</H>
       <P>Wir nutzen folgende Auftragsverarbeiter mit AVV-Vereinbarungen:</P>
