@@ -638,7 +638,7 @@ function Dashboard({user,org,notify,onNav}){
           <span style={{width:7,height:7,borderRadius:999,background:addr?'#5FD39A':'#E9B45A'}}/>Ihre E-Rechnungs-Adresse · {addr?'Empfang aktiv':'wird eingerichtet'}
         </div>
         <div style={{fontFamily:F.mono,fontSize:'clamp(14px,1.6vw,19px)',fontWeight:500,wordBreak:'break-all'}}>{addr||'Wird eingerichtet…'}</div>
-        <div style={{fontSize:12.5,color:'rgba(255,255,255,.6)',marginTop:4}}>Lieferanten senden hierhin – invoiq erfasst, prüft und archiviert automatisch.</div>
+        <div style={{fontSize:12.5,color:'rgba(255,255,255,.6)',marginTop:4}}>Lieferanten senden hierhin – invoiq erfasst und prüft automatisch.</div>
       </div>
       {addr&&<button className="btn" style={{height:40,padding:'0 16px',border:'1px solid rgba(255,255,255,.18)',background:'rgba(255,255,255,.08)',color:'#fff'}}
         onClick={()=>{ navigator.clipboard.writeText(addr); notify('Adresse kopiert','success'); }}>
