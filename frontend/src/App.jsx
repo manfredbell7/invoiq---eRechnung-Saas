@@ -4179,7 +4179,7 @@ function Impressum({ onBack }) {
     <LegalPage title="Impressum" onBack={onBack}>
       <H>Angaben gemäß § 5 DDG</H>
       <P><strong>invoiq UG (haftungsbeschränkt)</strong> (in Gründung)<br/>
-      Musterstraße 1<br/>01234 Dresden<br/>Deutschland</P>
+      Wieckestraße 5<br/>01237 Dresden<br/>Deutschland</P>
 
       <H>Vertreten durch</H>
       <P>Manfred Bell, Geschäftsführer</P>
@@ -4197,7 +4197,7 @@ function Impressum({ onBack }) {
       wird nach Eintragung ergänzt.</P>
 
       <H>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</H>
-      <P>Manfred Bell<br/>Musterstraße 1<br/>01234 Dresden</P>
+      <P>Manfred Bell<br/>Wieckestraße 5<br/>01237 Dresden</P>
 
       <H>Streitschlichtung</H>
       <P>Wir sind nicht bereit oder verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen.</P>
@@ -4214,7 +4214,7 @@ function Datenschutz({ onBack }) {
       <P>Der Schutz Ihrer persönlichen Daten ist uns ein besonderes Anliegen. Wir verarbeiten Ihre Daten daher ausschließlich auf Grundlage der gesetzlichen Bestimmungen (DSGVO, BDSG, TDDDG).</P>
 
       <H>1. Verantwortlicher</H>
-      <P>invoiq UG (haftungsbeschränkt) (i.G.), Manfred Bell, Musterstraße 1, 01234 Dresden<br/>
+      <P>invoiq UG (haftungsbeschränkt) (i.G.), Manfred Bell, Wieckestraße 5, 01237 Dresden<br/>
       E-Mail: <a href="mailto:datenschutz@invoiq.de" style={{ color:T.accent }}>datenschutz@invoiq.de</a></P>
 
       <H>2. Verarbeitete Daten & Zwecke</H>
