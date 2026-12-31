@@ -138,7 +138,7 @@ export default function BillingTab({ api, org, notify, onOrgChange }) {
           <div className="bill-head" style={{ marginBottom: 18 }}>
             <div>
               <div style={{ fontSize: 16, fontWeight: 600, color: T.textPrimary }}>Tarif wählen</div>
-              <div style={{ fontSize: 13, color: T.textMuted, marginTop: 3 }}>Alle Preise zzgl. USt. Zahlung per Karte oder SEPA-Lastschrift.</div>
+              <div style={{ fontSize: 13, color: T.textMuted, marginTop: 3 }}>Alle Preise zzgl. USt. Zahlungsart wählen Sie im nächsten Schritt.</div>
             </div>
             <div className="bill-toggle" role="group" aria-label="Abrechnungszeitraum">
               {[["monthly", "Monatlich"], ["yearly", "Jährlich"]].map(([k, l]) => (

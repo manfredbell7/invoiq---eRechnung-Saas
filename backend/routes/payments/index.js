@@ -76,7 +76,6 @@ export async function paymentRoutes(fastify) {
   fastify.get('/payments/plans', async () => ({
     plans: PLAN_KEYS.map(id => ({ id, ...PLANS[id] })),
     trial_days: TRIAL_DAYS,
-    overage_price: 0.50,
   }));
 
   // ── GET /payments/subscription — aktuelles Abo ───────────
@@ -141,7 +140,8 @@ export async function paymentRoutes(fastify) {
       const customer = req.org.stripe_customer_id;
       const session = await stripe.checkout.sessions.create({
         mode: 'subscription',
-        payment_method_types: ['card', 'sepa_debit'],
+        // Zahlungsarten kommen aus den Stripe-Einstellungen. Eine feste Liste
+        // lässt den Checkout scheitern, sobald eine davon nicht aktiviert ist.
         locale: 'de',
         line_items: [{ price, quantity: 1 }],
         success_url: `${frontendUrl()}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
@@ -169,7 +169,12 @@ export async function paymentRoutes(fastify) {
       if (err.type === 'StripeCardError') {
         return reply.code(402).send({ error: 'Die Zahlung wurde abgelehnt. Bitte hinterlegen Sie im Kundenportal eine andere Zahlungsart.' });
       }
-      return reply.code(502).send({ error: 'Der Bezahlvorgang konnte nicht gestartet werden. Bitte später erneut versuchen.' });
+      // Nur der Stripe-Fehlercode, nie die Meldung (kann Schlüsselteile enthalten)
+      return reply.code(502).send({
+        error: 'Der Bezahlvorgang konnte nicht gestartet werden. Bitte später erneut versuchen.',
+        reason: err.code || err.type || 'unknown',
+        ...(err.param ? { param: err.param } : {}),
+      });
     }
   });
 
