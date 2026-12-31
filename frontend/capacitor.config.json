@@ -4,7 +4,7 @@
   "webDir": "dist",
   "server": { "androidScheme": "https" },
   "plugins": {
-    "SplashScreen": { "launchShowDuration": 800, "backgroundColor": "#0F1729", "showSpinner": false },
-    "StatusBar": { "style": "DARK", "backgroundColor": "#0F1729" }
+    "SplashScreen": { "launchShowDuration": 800, "backgroundColor": "#0B1533", "showSpinner": false },
+    "StatusBar": { "style": "DARK", "backgroundColor": "#0B1533" }
   }
 }

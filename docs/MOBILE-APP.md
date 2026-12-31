@@ -5,9 +5,9 @@ Nach dem Deploy ist invoiq installierbar:
 - **Android/Chrome:** Menü → „App installieren“
 - **iPhone/Safari:** Teilen → „Zum Home-Bildschirm“
 
-Service Worker (`frontend/public/sw.js`): App-Code Network-First, Bilder Cache-First,
-API-Antworten (Rechnungs- und Kundendaten) werden **nie** gecacht. Offline erscheint die
-zuletzt geladene App bzw. `offline.html`. Bei größeren Änderungen `CACHE` in `sw.js` erhöhen.
+Der Service Worker entsteht bei jedem Build automatisch (`vite-plugin-pwa`, Workbox):
+App-Dateien liegen im Cache und die App startet offline, API-Antworten (Rechnungs- und
+Kundendaten) werden **nie** gecacht. In der nativen App ist er abgeschaltet.
 
 ## 2. Native App mit Capacitor
 Konfiguration: `frontend/capacitor.config.json` (App-ID `de.invoiq.app`).
