@@ -1,12 +1,17 @@
 import { useState, useEffect, useCallback, useRef, Component } from "react";
 import OnboardingWizard from "./OnboardingWizard.jsx";
+import BillingTab, { planChoice } from "./Billing.jsx";
+import Landing from "./Landing.jsx";
+import Wordmark from "./Wordmark.jsx";
+import { PLANS, eur } from "./plans.js";
+import { SlideToConfirm, useSwipe, useDragDismiss, GESTURE_CSS } from "./gestures.jsx";
 import { T, F, CSS } from "./theme.js"; class PortalErrorBoundary extends Component{constructor(p){super(p);this.state={err:false};}static getDerivedStateFromError(){return{err:true};}componentDidCatch(e,i){console.error('Portal crash:',e,i);}render(){if(this.state.err)return(<div style={{padding:40,textAlign:'center',color:T.textMuted}}><div style={{fontSize:40}}>⚠️</div><h3 style={{color:T.textPrimary,marginTop:8}}>Kanzlei-Portal nicht verfügbar</h3><p>Ein Fehler ist aufgetreten. Bitte laden Sie die Seite neu.</p><button onClick={()=>this.setState({err:false})} style={{marginTop:16,padding:'10px 20px',background:T.accent,color:'#fff',border:'none',borderRadius:8,cursor:'pointer'}}>Erneut versuchen</button></div>);return this.props.children;}}
 
 /* ═══════════════════════════════════════════════════════════════
    invoiq — Complete App · Design System v2
    Inspired by: Linear, Stripe, Notion, Lattice
    Palette: Deep Navy · Pure White · Slate grays · Electric Blue
-   Fonts: Instrument Serif + Inter
+   Fonts: Inter + JetBrains Mono
    ═══════════════════════════════════════════════════════════════ */
 
 
@@ -26,7 +31,7 @@ const api={
   async req(method,path,body){
     const headers={"Content-Type":"application/json"};
     if(this._token)headers["Authorization"]=`Bearer ${this._token}`;
-    try{const res=await fetch(`${API_BASE}${path}`,{method,headers,body:body?JSON.stringify(body):undefined});const data=await res.json();if(!res.ok){const e=new Error(data.error||`HTTP ${res.status}`);e.status=res.status;e.validation=data.validation||null;throw e;}return data;}
+    try{const res=await fetch(`${API_BASE}${path}`,{method,headers,body:body?JSON.stringify(body):undefined});const data=await res.json();if(!res.ok){const e=new Error(data.error||`HTTP ${res.status}`);e.status=res.status;e.validation=data.validation||null;e.code=data.code||null;throw e;}return data;}
     catch(err){if(err.message.includes("fetch"))throw new Error("");throw err;}
   },
   get:(p)=>api.req("GET",p),post:(p,b)=>api.req("POST",p,b),patch:(p,b)=>api.req("PATCH",p,b),del:(p)=>api.req("DELETE",p),
@@ -94,7 +99,9 @@ const api={
   getCashflowStats:()=>api.get('/invoices/cashflow-stats'),
   getInboundStats:()=>api.get('/inbound/stats'),
   // Payments
-  createCheckout:(plan,billing='monthly')=>api.post('/payments/checkout',{plan,billing}),
+  createCheckout:(plan,billing='monthly',confirm_change=false)=>api.post('/payments/checkout',{plan,billing,confirm_change}),
+  confirmCheckout:(session_id)=>api.post('/payments/confirm',{session_id}),
+  getSubscription:()=>api.get('/payments/subscription'),
   openBillingPortal:()=>api.post('/payments/portal',{}),
   getPlans:()=>api.get('/payments/plans'),
 };
@@ -104,18 +111,6 @@ const fmtNum=n=>new Intl.NumberFormat("de-DE").format(n||0);
 const fmtAgo=d=>{const s=Date.now()-new Date(d);if(s<3600000)return`vor ${Math.floor(s/60000)} Min.`;if(s<86400000)return`vor ${Math.floor(s/3600000)} Std.`;const t=new Date();t.setHours(0,0,0,0);const n=Math.ceil((t-new Date(d))/86400000);return n<=1?"gestern":n<7?`vor ${n} Tagen`:new Date(d).toLocaleDateString("de-DE");};
 
 
-
-function Wordmark({size=22,inverted=false,iconOnly=false}){
-  const c=inverted?"#fff":T.textPrimary;
-  return(<div style={{display:"flex",alignItems:"center",gap:Math.round(size*.42),userSelect:"none",flexShrink:0}}>
-    <div style={{width:size*1.36,height:size*1.36,background:inverted?"#fff":T.brand,color:inverted?T.brand:"#fff",borderRadius:Math.round(size*.4),display:"flex",alignItems:"center",justifyContent:"center"}}>
-      <svg width={size*.74} height={size*.74} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M6.3 9.2l1.3 1.3 2.4-2.6"/>
-      </svg>
-    </div>
-    {!iconOnly&&<span style={{fontFamily:F.ui,fontSize:size*.86,fontWeight:650,color:c,letterSpacing:"-.02em"}}>invoiq</span>}
-  </div>);
-}
 
 function StatusBadge({status}){
   const m={delivered:["badge-green","Zugestellt"],validated:["badge-blue","Validiert"],sent:["badge-blue","Gesendet"],error:["badge-red","Fehler"],pending:["badge-amber","Ausstehend"],archived:["badge-gray","Archiviert"],draft:["badge-gray","Entwurf"],paid:["badge-green","Bezahlt"],overdue:["badge-red","Überfällig"],cancelled:["badge-red","Storniert"],active:["badge-green","Aktiv"],trial:["badge-purple","Trial"],suspended:["badge-red","Gesperrt"],free:["badge-gray","Free"],starter:["badge-gray","Basis"],business:["badge-blue","Plus"],enterprise:["badge-purple","Premium"],pro:["badge-amber","Pro"],super_admin:["badge-red","Super Admin"],owner:["badge-gray","Owner"],admin:["badge-blue","Admin"],member:["badge-gray","Member"],
@@ -171,744 +166,29 @@ function MiniChart({data,color=T.accent,height=40}){
   </div>);
 }
 
-// ── LANDING ───────────────────────────────────────────────────
-function Landing({onEnter,onLegal=()=>{}}){
-  const[scrolled,setScrolled]=useState(false);
-  const[tick,setTick]=useState(0);
-  const[activeStep,setActiveStep]=useState(-1);
-  const[heroTab,setHeroTab]=useState(0);
-  const[billingYearly,setBillingYearly]=useState(false);
-
-  useEffect(()=>{
-    const id=setInterval(()=>setTick(t=>t+1),2200);
-    return()=>clearInterval(id);
-  },[]);
-  useEffect(()=>{
-    const id=setInterval(()=>setHeroTab(t=>(t+1)%6),3200);
-    return()=>clearInterval(id);
-  },[]);
-  useEffect(()=>{
-    const h=()=>setScrolled(window.scrollY>40);
-    window.addEventListener('scroll',h,{passive:true});
-    const obs=new IntersectionObserver(entries=>entries.forEach(e=>{
-      if(e.isIntersecting){e.target.classList.add('visible');obs.unobserve(e.target);}
-    }),{threshold:.1,rootMargin:'0px 0px -30px 0px'});
-    document.querySelectorAll('.reveal').forEach(el=>obs.observe(el));
-    const sobs=new IntersectionObserver(entries=>entries.forEach(e=>{
-      if(e.isIntersecting){
-        const idx=parseInt(e.target.dataset.step||0);
-        setTimeout(()=>setActiveStep(s=>Math.max(s,idx)),idx*180);
-        sobs.unobserve(e.target);
-      }
-    }),{threshold:.2});
-    document.querySelectorAll('.flow-step').forEach(el=>sobs.observe(el));
-    return()=>{window.removeEventListener('scroll',h);obs.disconnect();sobs.disconnect();};
-  },[]);
-
-  const liveRows=[
-    {num:'INV-2025-041',co:'Müller GmbH',amt:'4.284 €',st:'delivered'},
-    {num:'INV-2025-040',co:'TechVision AG',amt:'12.900 €',st:'validated'},
-    {num:'INV-2025-039',co:'Stadtwerke Nord',amt:'780 €',st:'error'},
-    {num:'INV-2025-038',co:'Bauer Logistik',amt:'2.190 €',st:'delivered'},
-    {num:'INV-2025-037',co:'Nord Express',amt:'8.440 €',st:'delivered'},
-  ];
-  const visibleRows=liveRows.slice(tick%5,(tick%5)+3).concat(liveRows).slice(0,3);
-  // Nur was heute wirklich funktioniert — Formate, Exporte, Schnittstellen
-  const integrations=['XRechnung 3.0','ZUGFeRD 2.4','Peppol BIS 3.0','Factur-X','DATEV EXTF-Export','DATEV LODAS','PDF/A-3','SEPA XML','REST API','Webhooks','E-Mail-Versand (Resend)','KI-Beleg-Erkennung'];
-
-  const stBadge=(s)=>{
-    const m={delivered:[T.green,T.greenBg,T.greenBdr,'Zugestellt'],validated:[T.accent,T.accentLight,T.accentPale,'Validiert'],error:[T.red,T.redBg,T.redBdr,'Fehler'],pending:[T.amber,T.amberBg,T.amberBdr,'Ausstehend']};
-    const[c,bg,bd,lbl]=m[s]||[T.textMuted,T.bgMuted,T.bgBorder,s];
-    return <span style={{fontSize:10,fontWeight:700,padding:'2px 7px',borderRadius:4,background:bg,color:c,border:`1px solid ${bd}`}}>{lbl}</span>;
-  };
-
-  const STEPS=[
-    {n:1,title:'E-Mail-Adresse einrichten',desc:'In 2 Minuten startklar. Bei der Registrierung bekommt jeder Kunde automatisch seine eigene, personalisierte E-Mail-Adresse — einzigartig für dein Unternehmen (z.B. deine-firma@rechnungen.invoiq.de). Über sie empfängst und versendest du deine E-Rechnungen — kein ERP, kein IT-Aufwand.',tags:['deine-firma@rechnungen.invoiq.de','XRechnung','ZUGFeRD','PDF'],preview:(
-      <div style={{marginTop:12,background:T.bgSubtle,border:`1px solid ${T.bgBorder}`,borderRadius:6,padding:'12px 14px'}}>
-        {[['deine-firma@rechnungen.invoiq.de','Persönlich & Aktiv ✓'],['XRechnung','Automatisch erkannt'],['ZUGFeRD / PDF','Automatisch erkannt']].map(([n,s],i)=>(
-          <div key={i} style={{display:'flex',alignItems:'center',gap:10,padding:'6px 0',borderBottom:i<2?`1px solid ${T.bgBorder}`:'none'}}>
-            <div style={{width:7,height:7,borderRadius:'50%',background:s==='Connected'?T.green:T.bgBorder,flexShrink:0}}/>
-            <span style={{fontSize:12.5,color:T.textPrimary,flex:1}}>{n}</span>
-            <span style={{fontSize:11,fontWeight:600,color:s==='Connected'?T.green:T.accent}}>{s}</span>
-          </div>
-        ))}
-      </div>
-    )},
-    {n:2,title:'Rechnung erstellen oder empfangen',desc:'Ausgang: Rechnungsdaten eingeben oder PDF/Foto hochladen → invoiq generiert konforme XRechnung und versendet per E-Mail. Eingang: Lieferant schickt Rechnung an deine invoiq-Adresse → automatisch geparst, validiert, gespeichert.',tags:['Outbound XRechnung','Inbound Parsing','Peppol Empfang','PDF-Konvertierung'],preview:(
-      <div style={{marginTop:12,background:T.bgSubtle,border:`1px solid ${T.bgBorder}`,borderRadius:6,padding:'12px 14px'}}>
-        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
-          <div style={{background:T.bg,border:`1px solid ${T.greenBdr}`,borderRadius:5,padding:'10px 12px'}}>
-            <div style={{fontSize:10,fontWeight:700,color:T.textMuted,marginBottom:6,letterSpacing:.5}}>AUSGEHEND</div>
-            <div style={{fontSize:22,fontWeight:600,color:T.textPrimary,letterSpacing:'-.03em'}}>41</div>
-            <div style={{fontSize:10.5,color:T.green,fontWeight:600,marginTop:2}}>▲ +8% heute</div>
-          </div>
-          <div style={{background:T.bg,border:`1px solid ${T.accentPale}`,borderRadius:5,padding:'10px 12px'}}>
-            <div style={{fontSize:10,fontWeight:700,color:T.textMuted,marginBottom:6,letterSpacing:.5}}>EINGEHEND</div>
-            <div style={{fontSize:22,fontWeight:600,color:T.textPrimary,letterSpacing:'-.03em'}}>28</div>
-            <div style={{fontSize:10.5,color:T.accent,fontWeight:600,marginTop:2}}>Automatisch verarbeitet</div>
-          </div>
-        </div>
-      </div>
-    )},
-    {n:3,title:'EN 16931 Validierung & XML',desc:'invoiq generiert XRechnung UBL 2.1 oder ZUGFeRD CII und validiert sofort gegen den europäischen Standard.',tags:['XRechnung 3.0','ZUGFeRD 2.4','Peppol BIS 3.0'],preview:(
-      <div style={{marginTop:12,background:T.brand,borderRadius:6,padding:'12px 14px',fontFamily:F.mono,fontSize:10.5,lineHeight:1.7,color:'rgba(255,255,255,.5)',overflow:'hidden',maxHeight:110}}>
-        <span style={{color:'#8FB4FF'}}>&lt;ubl:Invoice&gt;</span><br/>
-        {'  '}<span style={{color:'#8FB4FF'}}>&lt;cbc:ID&gt;</span><span style={{color:'#6EE7B7'}}>INV-2025-041</span><span style={{color:'#8FB4FF'}}>&lt;/&gt;</span><br/>
-        {'  '}<span style={{color:'#8FB4FF'}}>&lt;cbc:IssueDate&gt;</span><span style={{color:'#6EE7B7'}}>2025-05-27</span><span style={{color:'#8FB4FF'}}>&lt;/&gt;</span><br/>
-        {'  '}<span style={{color:'#8FB4FF'}}>&lt;cbc:PayableAmount&gt;</span><span style={{color:'#6EE7B7'}}>4284.00</span><span style={{color:'#8FB4FF'}}>&lt;/&gt;</span><br/>
-        <span style={{color:'#8FB4FF'}}>&lt;/ubl:Invoice&gt;</span>
-      </div>
-    )},
-    {n:4,title:'DATEV-Export & Weiterleitung',desc:'Eingangsrechnungen mit einem Klick als DATEV-CSV exportieren oder per E-Mail an deinen Steuerberater weiterleiten. Kein manuelles Abtippen mehr.',tags:['DATEV-CSV Export','E-Mail Weiterleitung','1-Klick','Steuerberater-ready'],preview:(
-      <div style={{marginTop:12,background:T.bgSubtle,border:`1px solid ${T.bgBorder}`,borderRadius:6,padding:'12px 14px'}}>
-        {[['Rechnung empfangen','XRechnung automatisch geparst',T.green],['Validiert','EN 16931 ✓ · Pflichtfelder OK',T.green],['DATEV-Export','CSV für Steuerberater bereit',T.accent],['Weitergeleitet','Per E-Mail an Kanzlei gesendet',T.green]].map(([s,d,c],i)=>(
-          <div key={i} style={{display:'flex',alignItems:'flex-start',gap:10,padding:'5px 0',borderBottom:i<3?`1px solid ${T.bgBorder}`:'none'}}>
-            <div style={{width:7,height:7,borderRadius:'50%',background:c,flexShrink:0,marginTop:4}}/>
-            <div>
-              <div style={{fontSize:12,fontWeight:600,color:T.textPrimary}}>{s}</div>
-              <div style={{fontSize:11,color:T.textMuted}}>{d}</div>
-            </div>
-          </div>
-        ))}
-      </div>
-    )},
-    {n:5,title:'GoBD-Archivierung & ViDA-ready',desc:'SHA-256-gesichert, 10 Jahre aufbewahrt — und bereits heute vorbereitet für ViDA Transaction-Reporting ab 2028/2030.',tags:['SHA-256','AWS Frankfurt','§147 AO','ViDA 2028','Meldesystem'],preview:(
-      <div style={{marginTop:12,background:T.bgSubtle,border:`1px solid ${T.bgBorder}`,borderRadius:6,padding:'12px 14px'}}>
-        <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:10}}>
-          <div style={{width:28,height:28,borderRadius:6,background:T.green,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="8" rx="1.5" stroke="#fff" strokeWidth="1.5"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2" stroke="#fff" strokeWidth="1.5" strokeLinecap="round"/></svg>
-          </div>
-          <div style={{fontFamily:F.mono,fontSize:10,color:T.textSecondary,lineHeight:1.5}}>
-            <div style={{color:T.textMuted,fontSize:9,marginBottom:1}}>SHA-256</div>a7f3d9c2b1e8f4...4d2a9c1b3e7f
-          </div>
-        </div>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:6}}>
-          {[['12.441','Archiviert'],['10J','Aufbewahrung'],['ViDA','Ready 2028']].map(([v,l])=>(
-            <div key={l} style={{background:T.bg,border:`1px solid ${T.bgBorder}`,borderRadius:5,padding:'7px 9px',textAlign:'center'}}>
-              <div style={{fontSize:14,fontWeight:600,color:T.textPrimary,letterSpacing:'-.03em'}}>{v}</div>
-              <div style={{fontSize:9,color:T.textMuted,marginTop:2}}>{l}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-    )},
-  ];
-
-  return(<div style={{background:T.bgSubtle,minHeight:'100vh',overflowX:'hidden'}}>
-
-    {/* NAV */}
-    <header className="lp-header" style={{position:'fixed',top:0,left:0,right:0,zIndex:100,height:72,display:'flex',alignItems:'center',justifyContent:'space-between',padding:'0 clamp(16px,5vw,96px)',background:scrolled?'rgba(244,247,252,.86)':'transparent',borderBottom:`1px solid ${scrolled?T.bgBorder:'transparent'}`,backdropFilter:scrolled?'blur(12px)':'none',transition:'all .3s'}}>
-      <Wordmark size={22}/>
-      <nav className="lp-nav" aria-label="Seitennavigation" style={{display:'flex',gap:2}}>
-        {[['Funktionen','funktionen'],['E-Rechnungspflicht','pflicht'],['Sicherheit','sicherheit'],['Preise','preise']].map(([l,h])=><a key={l} href={`#${h}`} style={{fontSize:14,fontWeight:500,color:T.textSecondary,textDecoration:'none',padding:'8px 12px',borderRadius:8,transition:'all .14s'}} onMouseEnter={e=>{e.target.style.color=T.textPrimary;e.target.style.background=T.bgMuted;}} onMouseLeave={e=>{e.target.style.color=T.textSecondary;e.target.style.background='transparent';}}>{l}</a>)}
-      </nav>
-      <div style={{display:'flex',gap:8}}>
-        <button className="btn btn-sm btn-ghost" style={{background:'transparent',borderColor:'transparent',boxShadow:'none',color:T.textPrimary}} onClick={()=>onEnter('login')}>Anmelden</button>
-        <button className="btn btn-dark" onClick={onEnter}>Kostenlos starten</button>
-      </div>
-    </header>
-
-    {/* HERO */}
-    <section className="lp-hero" style={{minHeight:'100vh',display:'flex',alignItems:'center',padding:'96px clamp(16px,4vw,56px) 72px',position:'relative',overflow:'hidden'}}>
-      <div className="lp-hero-grid" style={{maxWidth:1200,margin:'0 auto',width:'100%',display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1.2fr)',gap:56,alignItems:'center',position:'relative'}}>
-        <div>
-          <div className="fu" style={{marginBottom:20}}>
-            <span className="hero-pill">
-              <span style={{fontSize:11.5,fontWeight:600,color:'#fff',background:T.accent,borderRadius:999,padding:'2px 8px'}}>Pflicht</span>
-              E-Rechnungen empfangen müssen Sie schon seit 2025
-            </span>
-          </div>
-          <h1 className="fu2 display" style={{fontSize:'clamp(42px,4.6vw,68px)',lineHeight:1.02,letterSpacing:'-.032em',marginBottom:24,hyphens:'manual'}}>
-            E-Rechnungen, die einfach <em style={{fontStyle:'italic',color:T.accent}}>ankommen.</em>
-          </h1>
-          <p className="fu3" style={{fontSize:'clamp(16.5px,1.35vw,18.5px)',color:'#262D40',lineHeight:1.62,marginBottom:32,maxWidth:'32em',fontWeight:450}}>
-            invoiq erstellt, prüft und versendet XRechnung und ZUGFeRD – und empfängt Ihre Eingangsrechnungen automatisch über eine eigene Adresse. Revisionssicher archiviert, gehostet in Frankfurt.
-          </p>
-          <div className="fu4 lp-hero-actions" style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:36}}>
-            <button className="btn btn-primary btn-xl" onClick={onEnter}>Kostenlos starten →</button>
-            <button className="btn btn-ghost btn-xl" onClick={()=>onEnter('login')}>Anmelden</button>
-          </div>
-          <div className="fu5 lp-hero-checks" style={{display:'flex',gap:'10px 22px',flexWrap:'wrap'}}>
-            {['Ohne Kreditkarte','In 2 Minuten eingerichtet','Server in Deutschland'].map(l=>(
-              <span key={l} style={{display:'flex',alignItems:'center',gap:7,fontSize:13.5,color:T.textSecondary,fontWeight:500}}>
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5l3 3 6-7" stroke={T.green} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg>{l}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Hero Dashboard — 7 screens */}
-        <div className="fu3" style={{position:'relative'}}>
-          <div className="lp-mock" style={{background:T.bg,border:`1px solid ${T.borderStrong}`,borderRadius:16,boxShadow:T.shadowXl,overflow:'hidden',position:'relative'}}>
-            {/* Chrome */}
-            <div style={{height:36,background:T.bgSubtle,borderBottom:`1px solid ${T.bgBorder}`,display:'flex',alignItems:'center',padding:'0 14px',gap:7,flexShrink:0}}>
-              {['#FF5F57','#FEBC2E','#28C840'].map(c=><div key={c} style={{width:10,height:10,borderRadius:'50%',background:c}}/>)}
-              <div style={{flex:1,height:15,background:T.bgBorder,borderRadius:4,marginLeft:8,maxWidth:200}}/>
-              <div style={{display:'flex',gap:5,alignItems:'center'}}>
-                <div style={{width:7,height:7,borderRadius:'50%',background:T.green,animation:'pulse 2s ease-in-out infinite'}}/>
-                <span style={{fontSize:11.5,color:T.textMuted,fontWeight:500}}>invoiq.de</span>
-              </div>
-            </div>
-            <div className="lp-mock-body" style={{display:'flex',height:404}}>
-              {/* Sidebar */}
-              <div className="lp-mock-side" style={{width:140,background:T.bgSide,borderRight:`1px solid ${T.bgBorder}`,padding:'10px 8px',flexShrink:0,display:'flex',flexDirection:'column',gap:2}}>
-                <div style={{display:'flex',alignItems:'center',gap:5,padding:'2px 4px',marginBottom:10}}>
-                  <div style={{width:18,height:18,borderRadius:4,background:T.brand,flexShrink:0}}/>
-                  <span style={{fontSize:12,fontWeight:700,color:T.textPrimary}}>invoiq</span>
-                </div>
-                {[['Übersicht',0],['Ausgang',1],['Scan & Import',2],['Eingang',3],['Archiv',4],['Einstellungen',5]].map(([label,idx])=>(
-                  <div key={label} onClick={()=>setHeroTab(idx)} style={{padding:'5px 7px',borderRadius:5,fontSize:12,fontWeight:heroTab===idx?700:400,color:heroTab===idx?T.textPrimary:T.textMuted,background:heroTab===idx?T.bgMuted:'transparent',cursor:'pointer',transition:'all .15s',whiteSpace:'nowrap'}}>{label}</div>
-                ))}
-              </div>
-              {/* Content */}
-              <div style={{flex:1,overflow:'hidden',display:'flex',flexDirection:'column'}}>
-                <div style={{height:36,borderBottom:`1px solid ${T.bgBorder}`,display:'flex',alignItems:'center',justifyContent:'space-between',padding:'0 14px',flexShrink:0}}>
-                  <span style={{fontSize:12.5,fontWeight:600,color:T.textPrimary}}>{['Übersicht','Ausgang','Scan & Import','Eingang','Archiv','Einstellungen'][heroTab]}</span>
-                  <div style={{width:7,height:7,borderRadius:'50%',background:T.green,animation:'pulse 2s ease-in-out infinite'}}/>
-                </div>
-                <div style={{flex:1,overflow:'hidden'}}>
-                  {heroTab===0&&<div style={{padding:14,animation:'fadeIn .3s ease'}}>
-                    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(170px,100%),1fr))',gap:7,marginBottom:10}}>
-                      {[['41','Versendet','▲ +8%',T.green],['28','Empfangen','Diese Woche',T.accent],['1','Fehler','Prüfen',T.red],['98%','Compliance','EN 16931',T.green]].map(([v,l,s,c])=>(
-                        <div key={l} style={{background:T.bg,borderRadius:8,padding:'10px 12px',border:`1px solid ${T.bgBorder}`,boxShadow:T.shadow1}}>
-                          <div style={{fontSize:11,color:T.textMuted,marginBottom:3}}>{l}</div>
-                          <div style={{fontSize:21,fontWeight:600,color:T.textPrimary,letterSpacing:'-.035em',lineHeight:1.05}}>{v}</div>
-                          <div style={{fontSize:10.5,color:c,marginTop:3,fontWeight:600}}>{s}</div>
-                        </div>
-                      ))}
-                    </div>
-                    <div style={{display:'flex',alignItems:'flex-end',gap:3,height:56,marginBottom:12}}>
-                      {[22,28,24,36,31,40,41].map((v,i)=><div key={i} style={{flex:1,background:i===6?T.accent:`${T.accent}4D`,borderRadius:'2px 2px 0 0',height:`${(v/41)*100}%`,minHeight:2}}/>)}
-                    </div>
-                    {visibleRows.map((r,i)=>(
-                      <div key={r.num+i} style={{display:'flex',alignItems:'center',gap:7,padding:'6px 0',borderBottom:i<2?`1px solid ${T.bgMuted}`:'none'}}>
-                        <span style={{fontFamily:F.mono,fontSize:11,color:T.textPrimary,flex:'0 0 92px'}}>{r.num}</span>
-                        <span style={{fontSize:11.5,color:T.textSecondary,flex:1}}>{r.co}</span>
-                        <span style={{fontSize:11.5,fontWeight:600,color:T.textPrimary}}>{r.amt}</span>
-                        <div>{stBadge(r.st)}</div>
-                      </div>
-                    ))}
-                  </div>}
-                  {heroTab===1&&<div style={{padding:14,animation:'fadeIn .3s ease'}}>
-                    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:10}}>
-                      <span style={{fontSize:12.5,fontWeight:700,color:T.textPrimary}}>Ausgang</span>
-                      <div style={{background:T.accent,color:'#fff',borderRadius:5,padding:'3px 9px',fontSize:11,fontWeight:700}}>+ Neu</div>
-                    </div>
-                    <div style={{display:'flex',gap:5,marginBottom:10}}>
-                      {['Alle','Zugestellt','Fehler'].map((t,i)=><span key={t} style={{fontSize:11,padding:'2px 7px',borderRadius:4,background:i===0?T.accentLight:T.bgSubtle,color:i===0?T.accent:T.textMuted,border:`1px solid ${i===0?T.accentPale:T.bgBorder}`,fontWeight:i===0?700:500}}>{t}</span>)}
-                    </div>
-                    {liveRows.slice(0,5).map((r,i)=>(
-                      <div key={r.num} style={{display:'flex',alignItems:'center',gap:7,padding:'5px 0',borderBottom:i<4?`1px solid ${T.bgMuted}`:'none'}}>
-                        <span style={{fontFamily:F.mono,fontSize:11,color:T.textPrimary,flex:'0 0 92px'}}>{r.num}</span>
-                        <span style={{fontSize:11.5,color:T.textSecondary,flex:1}}>{r.co}</span>
-                        <span style={{fontSize:11.5,fontWeight:600,flex:'0 0 60px',textAlign:'right'}}>{r.amt}</span>
-                        <div>{stBadge(r.st)}</div>
-                      </div>
-                    ))}
-                  </div>}
-                  {heroTab===2&&<div style={{padding:18,animation:'fadeIn .3s ease',textAlign:'center'}}>
-                    <div style={{width:52,height:52,borderRadius:12,background:T.brand,display:'flex',alignItems:'center',justifyContent:'center',margin:'0 auto 12px'}}>
-                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="13" r="4" stroke="#fff" strokeWidth="1.8"/></svg>
-                    </div>
-                    <div style={{fontSize:13,fontWeight:700,color:T.textPrimary,marginBottom:5}}>Dokumenten-Scanner</div>
-                    <div style={{fontSize:12,color:T.textMuted,marginBottom:14,lineHeight:1.5}}>PDF oder Foto → XRechnung</div>
-                    <div style={{background:T.brand,borderRadius:8,padding:'10px 14px',display:'flex',alignItems:'center',gap:10,textAlign:'left',marginBottom:8,cursor:'pointer'}}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z" stroke="rgba(255,255,255,.8)" strokeWidth="1.8"/><circle cx="12" cy="13" r="4" stroke="rgba(255,255,255,.8)" strokeWidth="1.8"/></svg>
-                      <span style={{fontSize:12.5,fontWeight:600,color:'#fff'}}>Rechnung fotografieren</span>
-                    </div>
-                    <div style={{display:'flex',gap:5,justifyContent:'center',marginTop:10}}>
-                      {['DSGVO','TLS 1.3','EN 16931'].map(t=><span key={t} style={{fontSize:10.5,fontWeight:600,padding:'2px 6px',borderRadius:4,background:T.greenBg,color:T.green,border:`1px solid ${T.greenBdr}`}}>{t}</span>)}
-                    </div>
-                  </div>}
-                  {heroTab===3&&<div style={{padding:14,animation:'fadeIn .3s ease'}}>
-                    <div style={{display:'flex',alignItems:'center',gap:7,marginBottom:10}}>
-                      <span style={{fontSize:12.5,fontWeight:700,color:T.textPrimary}}>Eingang</span>
-                      <span style={{fontSize:10.5,fontWeight:700,padding:'2px 6px',borderRadius:4,background:T.redBg,color:T.red,border:`1px solid ${T.redBdr}`}}>Pflicht Jan 2025</span>
-                    </div>
-                    <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:6,marginBottom:10}}>
-                      {[['3','Empfangen',T.accent],['2','Validiert',T.green],['1','Fehler',T.red]].map(([v,l,c])=>(
-                        <div key={l} style={{background:T.bgSubtle,borderRadius:5,padding:'7px 8px',border:`1px solid ${T.bgBorder}`,textAlign:'center'}}>
-                          <div style={{fontSize:18,fontWeight:600,color:c,letterSpacing:'-.03em'}}>{v}</div>
-                          <div style={{fontSize:11,color:T.textMuted,marginTop:2}}>{l}</div>
-                        </div>
-                      ))}
-                    </div>
-                    {[{n:'EINGANG-003',s:'Müller Lieferant',a:'4.284 €',v:true},{n:'EINGANG-002',s:'TechParts AG',a:'1.290 €',v:false},{n:'EINGANG-001',s:'SAP Partner',a:'8.900 €',v:true}].map((r,i)=>(
-                      <div key={r.n} style={{display:'flex',alignItems:'center',gap:7,padding:'5px 0',borderBottom:i<2?`1px solid ${T.bgMuted}`:'none'}}>
-                        <div style={{width:6,height:6,borderRadius:'50%',background:r.v?T.green:T.red,flexShrink:0}}/>
-                        <span style={{fontFamily:F.mono,fontSize:11,color:T.textPrimary,flex:'0 0 86px'}}>{r.n}</span>
-                        <span style={{fontSize:11.5,color:T.textSecondary,flex:1}}>{r.s}</span>
-                        <span style={{fontSize:11,fontWeight:600}}>{r.a}</span>
-                      </div>
-                    ))}
-                    <div style={{marginTop:10,padding:'7px 10px',background:T.blueBg,border:`1px solid ${T.blueBdr}`,borderRadius:6,fontSize:11,color:T.blue}}>ihre-firma@rechnungen.invoiq.de</div>
-                  </div>}
-                  {heroTab===4&&<div style={{padding:14,animation:'fadeIn .3s ease'}}>
-                    <div style={{fontSize:12.5,fontWeight:700,color:T.textPrimary,marginBottom:10}}>GoBD-Archiv</div>
-                    <div style={{display:'grid',gridTemplateColumns:'repeat(2,1fr)',gap:6,marginBottom:10}}>
-                      {[['12.441','Archiviert'],['10 Jahre','Aufbewahrung']].map(([v,l])=>(
-                        <div key={l} style={{background:T.bg,borderRadius:8,padding:'10px 12px',border:`1px solid ${T.bgBorder}`,boxShadow:T.shadow1}}>
-                          <div style={{fontSize:16,fontWeight:600,color:T.textPrimary,letterSpacing:'-.03em'}}>{v}</div>
-                          <div style={{fontSize:11,color:T.textMuted,marginTop:2}}>{l}</div>
-                        </div>
-                      ))}
-                    </div>
-                    {[{n:'INV-2025-041',h:'a7f3d9c2...'},{n:'INV-2025-040',h:'b2e8f1a4...'},{n:'EINGANG-003',h:'c4f8b2e6...'}].map((d,i)=>(
-                      <div key={d.n} style={{display:'flex',alignItems:'center',gap:7,padding:'5px 0',borderBottom:i<2?`1px solid ${T.bgMuted}`:'none'}}>
-                        <div style={{width:14,height:14,borderRadius:'50%',background:T.greenBg,border:`1px solid ${T.greenBdr}`,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
-                          <svg width="7" height="7" viewBox="0 0 10 10" fill="none"><path d="M2 5l2 2 4-4" stroke={T.green} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                        </div>
-                        <span style={{fontFamily:F.mono,fontSize:11,color:T.textPrimary,flex:'0 0 86px'}}>{d.n}</span>
-                        <span style={{fontFamily:F.mono,fontSize:10.5,color:T.textMuted,flex:1}}>{d.h}</span>
-                        <span style={{fontSize:10.5,color:T.green,fontWeight:600}}>SHA-256 ✓</span>
-                      </div>
-                    ))}
-                  </div>}
-                  {heroTab===5&&<div style={{padding:14,animation:'fadeIn .3s ease'}}>
-                    <div style={{fontSize:12.5,fontWeight:700,color:T.textPrimary,marginBottom:12}}>Einstellungen</div>
-                    {[{l:'Standard-Format',v:'XRechnung 3.0',t:'s'},{l:'Rechnungsdesign',v:'Modern',t:'s'},{l:'Zahlungsziel',v:'14 Tage',t:'s'},{l:'Leitweg-ID (B2G)',v:'04011000-…',t:'s'},{l:'GoBD-Archivierung',v:true,t:'t'}].map((s,i)=>(
-                      <div key={i} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'7px 10px',background:T.bgSubtle,borderRadius:6,border:`1px solid ${T.bgBorder}`,marginBottom:6}}>
-                        <span style={{fontSize:12,color:T.textPrimary,fontWeight:500}}>{s.l}</span>
-                        {s.t==='t'
-                          ?<div style={{width:30,height:16,borderRadius:8,background:s.v?T.accent:T.bgBorder,position:'relative',flexShrink:0}}>
-                            <div style={{position:'absolute',top:2,left:s.v?14:2,width:12,height:12,borderRadius:'50%',background:'#fff'}}/>
-                          </div>
-                          :<span style={{fontSize:11,color:T.textMuted,fontFamily:F.mono}}>{s.v}</span>}
-                      </div>
-                    ))}
-                  </div>}
-                </div>
-              </div>
-            </div>
-          </div>
-          {/* Floating notification */}
-          <div className="lp-float" style={{position:'absolute',bottom:-20,right:-18,background:T.bg,border:`1px solid ${T.bgBorder}`,borderRadius:12,padding:'11px 15px',boxShadow:T.shadow3,display:'flex',alignItems:'center',gap:10,zIndex:2}}>
-            <div style={{width:28,height:28,borderRadius:6,background:T.greenBg,border:`1px solid ${T.greenBdr}`,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 8l4 4 6-7" stroke={T.green} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-            </div>
-            <div>
-              <div style={{fontSize:12.5,fontWeight:700,color:T.textPrimary}}>Geprüft nach EN 16931</div>
-              <div style={{fontSize:11.5,color:T.textMuted}}>XRechnung erzeugt · SHA-256 versiegelt</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    {/* STANDARDS */}
-    <section aria-label="Unterstützte Standards" style={{padding:'0 clamp(16px,5vw,96px)'}}>
-      <div className="lp-standards" style={{maxWidth:1248,margin:'0 auto',padding:'28px 0',borderTop:`1px solid ${T.bgBorder}`,borderBottom:`1px solid ${T.bgBorder}`,display:'flex',alignItems:'center',gap:'16px 32px',flexWrap:'wrap'}}>
-        <span style={{fontSize:13,color:T.textMuted,width:170,flexShrink:0}}>Unterstützte Standards, Formate &amp; Exporte</span>
-        <div style={{flex:1,display:'flex',gap:'10px 28px',flexWrap:'wrap',fontSize:15,fontWeight:600,color:T.textSecondary,letterSpacing:'-.01em'}}>
-          {integrations.map(n=><span key={n}>{n}</span>)}
-        </div>
-      </div>
-    </section>
-
-    {/* PFLICHT — drei Stufen */}
-    <section id="pflicht" style={{padding:'104px clamp(16px,5vw,96px) 40px'}}>
-      <div style={{maxWidth:1248,margin:'0 auto',display:'flex',flexDirection:'column',gap:48}}>
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-end',gap:'24px 64px',flexWrap:'wrap'}}>
-          <h2 className="reveal display" style={{fontSize:'clamp(32px,4vw,52px)',maxWidth:640}}>Die E-Rechnungspflicht kommt in drei Stufen.</h2>
-          <p className="reveal" style={{fontSize:16,lineHeight:1.6,color:T.textSecondary,maxWidth:420}}>Für Umsätze zwischen Unternehmen in Deutschland gilt: Papier und einfache PDFs laufen aus. invoiq deckt jede Stufe schon heute ab.</p>
-        </div>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(280px,100%),1fr))',gap:20}}>
-          {[
-            {d:'01.01.2025',t:'Empfangen',x:'Alle Unternehmen müssen E-Rechnungen annehmen und verarbeiten können.',tag:'Gilt bereits',dark:true},
-            {d:'01.01.2027',t:'Versenden ab 800.000 €',x:'Unternehmen mit mehr als 800.000 € Vorjahresumsatz müssen E-Rechnungen ausstellen.',tag:'Nächste Stufe'},
-            {d:'01.01.2028',t:'Versenden für alle',x:'Die Übergangsfrist endet – E-Rechnungen werden für alle Unternehmen Pflicht.',tag:'Übergang endet'},
-          ].map((c,i)=>(
-            <div key={c.d} className="reveal" style={{transitionDelay:`${i*.07}s`,background:c.dark?T.brand:T.bg,color:c.dark?'#fff':T.textPrimary,border:`1px solid ${c.dark?T.brand:T.bgBorder}`,borderRadius:18,padding:28,display:'flex',flexDirection:'column',gap:14}}>
-              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}>
-                <span style={{fontFamily:F.mono,fontSize:14,color:c.dark?'rgba(255,255,255,.7)':T.textMuted}}>{c.d}</span>
-                <span style={{fontSize:12,fontWeight:600,borderRadius:999,padding:'3px 10px',background:c.dark?'#5FD39A':i===1?T.accentLight:T.grayBg,color:c.dark?T.brand:i===1?T.accentHover:T.textSecondary}}>{c.tag}</span>
-              </div>
-              <div style={{fontSize:22,fontWeight:600,letterSpacing:'-.02em'}}>{c.t}</div>
-              <div style={{fontSize:14.5,lineHeight:1.55,color:c.dark?'rgba(255,255,255,.78)':T.textSecondary}}>{c.x}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-
-    {/* INBOUND EMPFANG — Kritische Marktlücke */}
-    <section style={{padding:'88px clamp(16px,4vw,56px)'}}>
-      <div className="lp-2col" style={{maxWidth:1060,margin:'0 auto',display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)',gap:56,alignItems:'center'}}>
-        <div>
-          <div className="reveal hero-pill" style={{marginBottom:16}}>
-            <span style={{fontSize:11.5,fontWeight:600,color:'#fff',background:T.accent,borderRadius:999,padding:'2px 8px'}}>Pflicht</span>
-            Seit 1. Januar 2025 gesetzlich verpflichtend
-          </div>
-          <h2 className="reveal" style={{fontFamily:F.display,fontSize:'clamp(24px,3.5vw,40px)',fontWeight:400,color:T.textPrimary,letterSpacing:'-.02em',lineHeight:1.08,marginBottom:16}}>
-            Inbound-Empfang.<br/><span style={{color:T.accent}}>Für alle Unternehmen.</span>
-          </h2>
-          <p className="reveal" style={{fontSize:14.5,color:T.textSecondary,lineHeight:1.75,marginBottom:20}}>
-            Seit Januar 2025 müssen alle <strong>3,5 Mio. B2B-Unternehmen</strong> in Deutschland E-Rechnungen empfangen können — unabhängig von Umsatz oder Größe. Nicht nur versenden.
-          </p>
-          <div className="reveal" style={{display:'flex',flexDirection:'column',gap:10,marginBottom:24}}>
-            {[
-              ['Automatisches Parsing','XRechnung, ZUGFeRD und Peppol werden sofort strukturiert ausgelesen'],
-              ['Buchhaltung ohne Medienbruch','Automatische Verbuchung in der integrierten Buchhaltung (SKR03/04) + DATEV-Export für die Kanzlei'],
-              ['Validierung & Fehler-Alerts','Defekte Rechnungen werden erkannt und mit Klartexthinweis zurückgemeldet'],
-              ['Alle Tarife inklusive','Inbound-Empfang ist kein Premium-Feature — es ist Pflicht für alle'],
-            ].map(([t,d])=>(
-              <div key={t} style={{display:'flex',gap:12,alignItems:'flex-start'}}>
-                <div style={{width:18,height:18,borderRadius:'50%',background:T.greenBg,border:`1px solid ${T.greenBdr}`,display:'flex',alignItems:'center',justifyContent:'center',fontSize:9,color:T.green,flexShrink:0,marginTop:2,fontWeight:700}}>✓</div>
-                <div>
-                  <div style={{fontSize:13.5,fontWeight:600,color:T.textPrimary,marginBottom:2}}>{t}</div>
-                  <div style={{fontSize:13,color:T.textSecondary,lineHeight:1.6}}>{d}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-          <button className="btn btn-primary reveal" onClick={onEnter}>Inbound einrichten →</button>
-        </div>
-
-        {/* Inbound flow visual */}
-        <div className="reveal">
-          <div style={{background:T.bg,border:`1px solid ${T.bgBorder}`,borderRadius:18,padding:28,boxShadow:T.shadow3}}>
-            <div style={{fontSize:12,fontWeight:600,color:T.textMuted,letterSpacing:.5,textTransform:'uppercase',marginBottom:16}}>Eingehende Rechnung — Beispiel</div>
-            {[
-              {icon:'📥',step:'Empfang',detail:'XRechnung von Lieferant ABC',status:'done',time:'09:14:03'},
-              {icon:'🔍',step:'Parsing & Validierung',detail:'EN 16931 ✓ · Alle Pflichtfelder vorhanden',status:'done',time:'09:14:03'},
-              {icon:'📊',step:'DATEV-Export bereit',detail:'CSV für Steuerberater · 1-Klick',status:'done',time:'09:14:04'},
-              {icon:'📒',step:'FI-Buchung',detail:'Aufwand + Vorsteuer an Kreditor (SKR03) — automatisch',status:'done',time:'09:14:04'},
-              {icon:'🔒',step:'GoBD-Archivierung',detail:'SHA-256 · 10 Jahre gesichert',status:'done',time:'09:14:05'},
-            ].map((s,i)=>(
-              <div key={i} style={{display:'flex',alignItems:'flex-start',gap:12,padding:'10px 0',borderBottom:i<4?`1px solid ${T.bgSubtle}`:'none',position:'relative'}}>
-                {i<4&&<div style={{position:'absolute',left:9,top:34,bottom:0,width:1,background:T.bgBorder}}/>}
-                <div style={{width:20,height:20,borderRadius:'50%',background:T.greenBg,border:`1px solid ${T.greenBdr}`,display:'flex',alignItems:'center',justifyContent:'center',fontSize:9,color:T.green,flexShrink:0,marginTop:2,fontWeight:700,zIndex:1}}>✓</div>
-                <div style={{flex:1}}>
-                  <div style={{fontSize:12.5,fontWeight:600,color:T.textPrimary}}>{s.step}</div>
-                  <div style={{fontSize:11.5,color:T.textMuted}}>{s.detail}</div>
-                </div>
-                <div style={{fontSize:10,color:T.textMuted,fontFamily:F.mono,flexShrink:0}}>{s.time}</div>
-              </div>
-            ))}
-            <div style={{marginTop:14,padding:'10px 14px',background:T.greenBg,border:`1px solid ${T.greenBdr}`,borderRadius:6,display:'flex',alignItems:'center',gap:10}}>
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8l4 4 6-7" stroke={T.green} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-              <span style={{fontSize:12.5,fontWeight:600,color:T.green}}>Vollständig verarbeitet — 2 Sekunden</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    {/* ANIMATED PROCESS FLOW */}
-    <section id="funktionen" style={{padding:'96px clamp(16px,4vw,56px)'}}>
-      <div style={{maxWidth:960,margin:'0 auto'}}>
-        <div style={{textAlign:'center',marginBottom:64}}>
-          <span className="reveal badge badge-gray" style={{marginBottom:14,fontSize:11}}>So funktioniert's</span>
-          <h2 className="reveal" style={{fontFamily:F.display,fontSize:'clamp(26px,3.5vw,44px)',fontWeight:400,color:T.textPrimary,letterSpacing:'-.02em',lineHeight:1.08,marginBottom:12}}>Von der Faktura zur EN 16931-Rechnung.</h2>
-          <p className="reveal" style={{fontSize:15,color:T.textSecondary,maxWidth:480,margin:'0 auto'}}>Fünf automatische Schritte — bidirektional, ohne manuelle Eingriffe.</p>
-        </div>
-        <div style={{display:'flex',flexDirection:'column',gap:0}}>
-          {STEPS.map((s,i)=>(
-            <div key={s.n} className="flow-step" data-step={i} style={{display:'grid',gridTemplateColumns:'56px 1fr',gap:24,paddingBottom:i<STEPS.length-1?40:0,position:'relative',opacity:activeStep>=i?1:0,transform:activeStep>=i?'translateY(0)':'translateY(16px)',transition:'opacity .5s ease, transform .5s ease'}}>
-              {i<STEPS.length-1&&<div style={{position:'absolute',left:27,top:56,width:2,height:'calc(100% - 30px)',background:`linear-gradient(to bottom,${activeStep>i?T.accent:T.bgBorder} 0%,${T.bgBorder} 100%)`,transition:'background .5s',borderRadius:1}}/>}
-              <div style={{width:56,height:56,borderRadius:'50%',background:activeStep>=i?T.accent:T.bg,border:`2px solid ${activeStep>=i?T.accent:T.bgBorder}`,display:'flex',alignItems:'center',justifyContent:'center',fontSize:15,fontWeight:600,color:activeStep>=i?'#fff':T.textMuted,flexShrink:0,zIndex:1,transition:'all .4s cubic-bezier(.16,1,.3,1)',transform:activeStep===i?'scale(1.12)':'scale(1)',boxShadow:activeStep===i?`0 0 0 6px ${T.accentPale}`:activeStep>i?`0 0 0 4px ${T.accentLight}`:'none'}}>
-                {activeStep>i?<svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M4 10l5 5 7-8" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>:s.n}
-              </div>
-              <div style={{paddingTop:12}}>
-                <h3 style={{fontSize:17,fontWeight:600,color:T.textPrimary,marginBottom:6,letterSpacing:'-.025em'}}>{s.title}</h3>
-                <p style={{fontSize:13.5,color:T.textSecondary,lineHeight:1.65,marginBottom:10,maxWidth:560}}>{s.desc}</p>
-                <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
-                  {s.tags.map(t=><span key={t} style={{fontSize:11,fontWeight:600,padding:'3px 9px',borderRadius:4,background:T.bgSubtle,border:`1px solid ${T.bgBorder}`,color:T.textSecondary}}>{t}</span>)}
-                </div>
-                <div style={{overflow:'hidden',maxHeight:activeStep>=i?300:0,transition:'max-height .6s cubic-bezier(.16,1,.3,1) .15s',opacity:activeStep>=i?1:0,transitionDelay:activeStep>=i?'.15s':'0s'}}>
-                  {s.preview}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-
-    {/* NEW FEATURES — Market dominance */}
-    <section style={{padding:'88px clamp(16px,4vw,56px)',borderTop:`1px solid ${T.bgBorder}`,borderBottom:`1px solid ${T.bgBorder}`}}>
-      <div style={{maxWidth:1080,margin:'0 auto'}}>
-        <div style={{textAlign:'center',marginBottom:52}}>
-          <span className="reveal badge badge-blue" style={{marginBottom:14,fontSize:11}}>Funktionen</span>
-          <h2 className="reveal" style={{fontFamily:F.display,fontSize:'clamp(26px,3.5vw,44px)',fontWeight:400,color:T.textPrimary,letterSpacing:'-.02em',lineHeight:1.08}}>Alles was Sie brauchen.<br/>Nichts was Sie nicht brauchen.</h2>
-        </div>
-        <div className="bento-grid">
-          {/* Bento 1 — WIDE: KI-Scanner mit Live-Typewriter-Demo */}
-          <div className="bento-card bento-wide reveal" style={{transitionDelay:'0s'}}>
-            <span style={{fontSize:10,fontWeight:700,padding:'2px 8px',borderRadius:4,background:T.purple+'15',color:T.purple,border:`1px solid ${T.purple}30`}}>Neu</span>
-            <h3 style={{fontWeight:600,fontSize:17,color:T.textPrimary,margin:'14px 0 7px',letterSpacing:'-.02em'}}>KI-Rechnungserkennung</h3>
-            <p style={{fontSize:13.5,color:T.textSecondary,lineHeight:1.65,maxWidth:'52ch'}}>Foto oder PDF hochladen — invoiq extrahiert alle Felder automatisch und erzeugt eine konforme XRechnung. Ohne Abtippen.</p>
-            <div style={{marginTop:18,background:T.bgSubtle,border:`1px solid ${T.bgBorder}`,borderRadius:10,padding:'12px 14px',display:'flex',alignItems:'center',gap:10}}>
-              <span className="live-dot" style={{background:T.purple}}/>
-              <div style={{flex:1}}>
-                <div style={{fontSize:11,fontFamily:F.mono,color:T.textSecondary,marginBottom:6}}>rechnung_scan_0472.pdf wird analysiert…</div>
-                <div className="shimmer-bar" style={{height:6,borderRadius:3,width:'72%'}}/>
-              </div>
-              <span style={{fontSize:10.5,fontWeight:700,color:T.green,fontFamily:F.mono}}>14 Felder ✓</span>
-            </div>
-          </div>
-          {/* Bento 2 — Inbound mit Pulse */}
-          <div className="bento-card reveal" style={{transitionDelay:'.07s'}}>
-            <span style={{fontSize:10,fontWeight:700,padding:'2px 8px',borderRadius:4,background:T.green+'15',color:T.green,border:`1px solid ${T.green}30`}}>Pflicht seit 2025</span>
-            <h3 style={{fontWeight:600,fontSize:15.5,color:T.textPrimary,margin:'14px 0 7px',letterSpacing:'-.02em'}}>Eingang in jedem Tarif</h3>
-            <p style={{fontSize:13,color:T.textSecondary,lineHeight:1.6}}>Empfang, Parsing und Validierung eingehender E-Rechnungen — auch im Free-Plan.</p>
-            <div style={{marginTop:16,display:'flex',alignItems:'center',gap:8}}>
-              <span className="live-dot" style={{background:T.green}}/>
-              <span style={{fontSize:11,fontFamily:F.mono,color:T.textMuted}}>Empfangsbereit</span>
-            </div>
-          </div>
-          {/* Bento 3 — Kanzlei */}
-          <div className="bento-card reveal" style={{transitionDelay:'.14s'}}>
-            <span style={{fontSize:10,fontWeight:700,padding:'2px 8px',borderRadius:4,background:T.accent+'15',color:T.accent,border:`1px solid ${T.accent}30`}}>Neu</span>
-            <h3 style={{fontWeight:600,fontSize:15.5,color:T.textPrimary,margin:'14px 0 7px',letterSpacing:'-.02em'}}>Ihr Rechnungsdesign</h3>
-            <p style={{fontSize:13,color:T.textSecondary,lineHeight:1.6}}>Fünf Vorlagen (Klassisch, Modern, Kompakt, Elegant, Markant), eigenes Logo und Markenfarbe — mit Live-Vorschau, pro Rechnung wählbar. Schon im Gratis-Plan.</p>
-          </div>
-          {/* Bento 4 */}
-          <div className="bento-card reveal" style={{transitionDelay:'.21s'}}>
-            <span style={{fontSize:10,fontWeight:700,padding:'2px 8px',borderRadius:4,background:T.amber+'15',color:T.amber,border:`1px solid ${T.amber}30`}}>2028 ready</span>
-            <h3 style={{fontWeight:600,fontSize:15.5,color:T.textPrimary,margin:'14px 0 7px',letterSpacing:'-.02em'}}>ViDA Reporting</h3>
-            <p style={{fontSize:13,color:T.textSecondary,lineHeight:1.6}}>Die EU-Meldepflicht kommt 2028 — invoiq ist darauf ausgerichtet: strukturierte EN-16931-Daten von Tag eins.</p>
-          </div>
-          {/* Bento 5 — WIDE: GoBD-Archiv mit Daten-Strip */}
-          <div className="bento-card bento-wide reveal" style={{transitionDelay:'.28s'}}>
-            <span style={{fontSize:10,fontWeight:700,padding:'2px 8px',borderRadius:4,background:T.blue+'15',color:T.blue,border:`1px solid ${T.blue}30`}}>Rechtssicher</span>
-            <h3 style={{fontWeight:600,fontSize:17,color:T.textPrimary,margin:'14px 0 7px',letterSpacing:'-.02em'}}>GoBD-Archiv — 10 Jahre, unveränderbar</h3>
-            <p style={{fontSize:13.5,color:T.textSecondary,lineHeight:1.65,maxWidth:'52ch'}}>Jedes Dokument wird mit SHA-256 versiegelt und revisionssicher archiviert. Prüfbar per Klick.</p>
-            <div style={{marginTop:16,display:'flex',gap:0,borderTop:`1px solid ${T.bgBorder}`}}>
-              {[['10 Jahre','Aufbewahrung'],['SHA-256','Hash-Siegel'],['EN 16931','Validierung'],['DSGVO','EU-Hosting']].map(([v,l],i)=>(
-                <div key={l} style={{flex:1,padding:'12px 0 0',borderLeft:i>0?`1px solid ${T.bgBorder}`:'none',paddingLeft:i>0?16:0}}>
-                  <div style={{fontSize:14,fontWeight:600,fontFamily:F.mono,color:T.textPrimary,letterSpacing:'-.02em'}}>{v}</div>
-                  <div style={{fontSize:10.5,color:T.textMuted,marginTop:2}}>{l}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    {/* TARGET GROUPS */}
-    <section style={{padding:'88px clamp(16px,4vw,56px)'}}>
-      <div style={{maxWidth:1060,margin:'0 auto'}}>
-        <div style={{textAlign:'center',marginBottom:52}}>
-          <span className="reveal badge badge-gray" style={{marginBottom:14,fontSize:11}}>Zielgruppen</span>
-          <h2 className="reveal" style={{fontFamily:F.display,fontSize:'clamp(26px,3.5vw,44px)',fontWeight:400,color:T.textPrimary,letterSpacing:'-.02em',lineHeight:1.08}}>Die richtige Lösung<br/>für jede Unternehmensgröße.</h2>
-        </div>
-        <div className="zg-grid">
-          {[
-            {num:'01',target:'Einzelunternehmer & KMU',sub:'Handwerker · Freelancer · kleine Firmen · ohne IT-Aufwand',points:['XRechnung per E-Mail empfangen & senden','Foto/PDF → XRechnung per KI-Scanner','GoBD-Archivierung automatisch','Kein ERP · kein IT-Wissen nötig'],cta:'Kostenlos starten',color:T.accent},
-            {num:'02',target:'Zusammenarbeit mit dem Steuerberater',sub:'DATEV-ready · ein Klick statt Pendelordner',points:['DATEV-EXTF-Buchungsstapel exportieren','Belege per E-Mail an die Kanzlei weiterleiten','Integrierte Buchhaltung: SKR03/04, Bilanz & GuV','Dokumenten-Archiv GoBD-konform'],cta:'Jetzt testen',color:T.accent},
-            {num:'03',target:'Kleinunternehmen',sub:'Alle müssen empfangen können',points:['Kostenloser Einstieg (10 Dok.)','Inbound-Empfang inklusive','Kein ERP nötig','XRechnung-Generator gratis'],cta:'Kostenlos starten',color:T.accent},
-          ].map((g,i)=>(
-            <div key={i} className="card reveal" style={{padding:24,transitionDelay:`${i*.08}s`}}>
-              <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:16}}>
-                <span style={{fontFamily:F.mono,fontSize:13,color:T.textMuted}}>{g.num}</span>
-              </div>
-              <h3 style={{fontSize:17,fontWeight:600,color:T.textPrimary,marginBottom:5,letterSpacing:'-.025em'}}>{g.target}</h3>
-              <p style={{fontSize:12,color:T.textMuted,marginBottom:16}}>{g.sub}</p>
-              <div style={{display:'flex',flexDirection:'column',gap:7,marginBottom:20}}>
-                {g.points.map((p,j)=>(
-                  <div key={j} style={{display:'flex',gap:8,alignItems:'center',fontSize:13}}>
-                    <span style={{width:14,height:14,borderRadius:'50%',background:g.color+'15',border:`1px solid ${g.color}30`,display:'flex',alignItems:'center',justifyContent:'center',fontSize:8,color:g.color,flexShrink:0,fontWeight:700}}>✓</span>
-                    <span style={{color:T.textSecondary}}>{p}</span>
-                  </div>
-                ))}
-              </div>
-              <button className="btn btn-sm" onClick={onEnter} style={{width:'100%',justifyContent:'center',background:'transparent',color:g.color,border:`1px solid ${g.color}30`,fontWeight:600}}>{g.cta} →</button>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-
-    {/* SECURITY */}
-    <section id="sicherheit" style={{padding:'88px clamp(16px,3vw,48px)'}}>
-      <div style={{maxWidth:1344,margin:'0 auto',background:T.brand,color:'#fff',borderRadius:28,padding:'clamp(40px,5vw,72px) clamp(24px,4vw,48px)',display:'flex',gap:'40px 64px',flexWrap:'wrap'}}>
-        <div style={{flex:'1 1 320px',maxWidth:440,display:'flex',flexDirection:'column',gap:18}}>
-          <span className="reveal" style={{fontSize:13,fontWeight:600,color:'#8FB4FF',letterSpacing:'.06em',textTransform:'uppercase'}}>Sicherheit &amp; Compliance</span>
-          <h2 className="reveal" style={{fontFamily:F.display,fontSize:'clamp(30px,3.4vw,44px)',fontWeight:400,letterSpacing:'-.02em',lineHeight:1.08}}>Bei Rechnungen ist Vertrauen keine Option.</h2>
-          <p className="reveal" style={{fontSize:15,lineHeight:1.65,color:'rgba(255,255,255,.72)'}}>Jede Rechnung wird geprüft, versiegelt und revisionssicher aufbewahrt – mit vollständigem Audit-Trail für jede Transaktion.</p>
-        </div>
-        <div style={{flex:'2 1 480px',display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(240px,100%),1fr))',gap:'32px 40px'}}>
-          {[
-            ['M8 14s4.5-3.8 4.5-7.2a4.5 4.5 0 00-9 0C3.5 10.2 8 14 8 14zM8 5.2a1.8 1.8 0 110 3.6 1.8 1.8 0 010-3.6z','Hosting in Frankfurt','Datenhaltung in der EU (AWS Frankfurt). DSGVO-konform.'],
-            ['M3.5 7h9v6.5h-9zM5.5 7V5a2.5 2.5 0 015 0v2','Revisionssicher nach GoBD','Unveränderbar archiviert, zehn Jahre gemäß § 147 AO.'],
-            ['M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5','SHA-256-Versiegelung','Jeder Beleg bekommt einen Prüfwert – Änderungen fallen sofort auf.'],
-            ['M8 1.8l5.2 2.2v3.7c0 3.2-2.2 5.4-5.2 6.4-3-1-5.2-3.2-5.2-6.4V4zM5.8 8l1.6 1.6 2.9-3','Geprüft nach EN 16931','Jede Rechnung wird vor dem Versand validiert – auch eingehende.'],
-            ['M6 8.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM1.5 13.5c.6-2.3 2.3-3.5 4.5-3.5s3.9 1.2 4.5 3.5','Mandantengetrennt','Strikte Trennung der Daten je Unternehmen auf Datenbankebene.'],
-            ['M3 8h10M9 4l4 4-4 4','ViDA-ready','Strukturierte EN-16931-Daten – vorbereitet auf die EU-Meldepflicht.'],
-          ].map(([d,t,x])=>(
-            <div key={t} className="reveal" style={{display:'flex',gap:14}}>
-              <svg width="22" height="22" viewBox="0 0 16 16" fill="none" style={{flexShrink:0,color:'#8FB4FF'}}><path d={d} stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
-              <div><div style={{fontSize:16,fontWeight:600}}>{t}</div><div style={{fontSize:14,lineHeight:1.55,color:'rgba(255,255,255,.72)',marginTop:4}}>{x}</div></div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-
-    {/* PRICING */}
-    <section id="preise" style={{padding:'88px clamp(16px,4vw,56px)'}}>
-      <div style={{maxWidth:1100,margin:'0 auto'}}>
-        <div style={{textAlign:'center',marginBottom:48}}>
-          <span className="reveal badge badge-gray" style={{marginBottom:14,fontSize:11}}>Preise</span>
-          <h2 className="reveal" style={{fontFamily:F.display,fontSize:'clamp(26px,3.5vw,44px)',fontWeight:400,color:T.textPrimary,letterSpacing:'-.02em'}}>Ehrliche Preise. Ohne Kleingedrucktes.</h2>
-          <p className="reveal" style={{fontSize:14,color:T.textSecondary,marginTop:10,marginBottom:24}}>Gratis starten — E-Rechnungen schreiben und empfangen kostet nichts. Bezahlt wird erst, wenn invoiq mehr für dich übernimmt. Maximal 30 € im Monat, zzgl. USt., jederzeit kündbar.</p>
-
-          {/* Billing toggle — default yearly */}
-          <div className="reveal" style={{display:'inline-flex',alignItems:'center',gap:8,background:T.bgMuted,borderRadius:10,padding:4}}>
-            <button onClick={()=>setBillingYearly(false)} style={{padding:'6px 16px',borderRadius:6,border:'none',fontSize:13,fontWeight:600,cursor:'pointer',background:!billingYearly?T.bg:'transparent',color:!billingYearly?T.textPrimary:T.textMuted,boxShadow:!billingYearly?T.shadow1:'none',transition:'all .15s',fontFamily:F.ui}}>Monatlich</button>
-            <button onClick={()=>setBillingYearly(true)} style={{padding:'6px 16px',borderRadius:6,border:'none',fontSize:13,fontWeight:600,cursor:'pointer',background:billingYearly?T.bg:'transparent',color:billingYearly?T.textPrimary:T.textMuted,boxShadow:billingYearly?T.shadow1:'none',transition:'all .15s',fontFamily:F.ui,display:'flex',alignItems:'center',gap:6}}>
-              Jährlich
-              <span style={{fontSize:10.5,fontWeight:700,color:'#fff',background:T.green,padding:'1px 7px',borderRadius:10}}>-20%</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Plan cards */}
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(220px,100%),1fr))',gap:16,marginBottom:20}}>
-          {[
-            {
-              name:'FREE',key:'free',price:0,yearly:0,docs:'10 Rechnungen/Monat',
-              tag:null,tagColor:null,
-              sub:'Dauerhaft gratis — keine Kreditkarte',
-              features:['E-Rechnungen erstellen (XRechnung, ZUGFeRD)','Eigene Empfangsadresse inklusive','5 Rechnungsdesigns + Logo & Markenfarbe','PDF- & XML-Download','1 Benutzer'],
-              cta:'Gratis starten',ctaPrimary:false,
-              roi:null,
-            },
-            {
-              name:'BASIS',key:'starter',price:15,yearly:12,docs:'100 Rechnungen/Monat',
-              tag:null,tagColor:null,
-              sub:'Für Gründer & Einzelunternehmer',
-              features:['Alles aus Free','E-Mail-Versand direkt aus invoiq','Scan & Import mit KI-Erkennung','GoBD-Archiv 10 Jahre','Pflichtfeld-Automatik (Leitweg-ID, Zahlungsziel)'],
-              cta:'Jetzt starten',ctaPrimary:false,
-              roi:null,
-            },
-            {
-              name:'PLUS',key:'business',price:23,yearly:19,docs:'500 Rechnungen/Monat',
-              tag:'EMPFOHLEN',tagColor:T.accent,
-              sub:'Buchhaltung gleich mit erledigt',
-              features:['Alles aus Basis','DATEV-Export (EXTF-Buchungsstapel)','Integrierte Buchhaltung: SKR03/04, Bilanz & GuV','KI-Berater mit deinen echten Zahlen','API-Zugang'],
-              cta:'Jetzt starten',ctaPrimary:true,
-              roi:'Spart den Pendelordner zur Kanzlei',
-            },
-            {
-              name:'PREMIUM',key:'enterprise',price:30,yearly:25,docs:'Unbegrenzte Rechnungen',
-              tag:null,tagColor:null,
-              sub:'Alles drin — mehr gibt es nicht',
-              features:['Alles aus Plus','Unbegrenzte Rechnungen','Webhooks & Integrationen','Bevorzugter Support'],
-              cta:'Jetzt starten',ctaPrimary:false,
-              roi:null,
-            },
-          ].map((p,i)=>{
-            const price=billingYearly?p.yearly:p.price;
-            const isFeatured=p.ctaPrimary;
-            const bg=isFeatured?T.brand:T.bg;
-            const bd=isFeatured?T.brand:T.bgBorder;
-            return(
-              <div key={i} className="pricing-card reveal" style={{transitionDelay:`${i*.07}s`,position:'relative',background:bg,border:`1.5px solid ${bd}`,display:'flex',flexDirection:'column'}}>
-                {p.tag&&<div style={{position:'absolute',top:-12,left:'50%',transform:'translateX(-50%)',background:p.tagColor,color:'#fff',fontSize:9.5,fontWeight:600,padding:'3px 12px',borderRadius:10,whiteSpace:'nowrap',zIndex:2,letterSpacing:.5}}>{p.tag}</div>}
-
-                {/* Plan name */}
-                <div style={{fontWeight:600,fontSize:11,marginBottom:10,color:isFeatured?'rgba(255,255,255,.64)':T.textMuted,letterSpacing:1,textTransform:'uppercase'}}>{p.name}</div>
-
-                {/* Price */}
-                <div style={{display:'flex',alignItems:'baseline',gap:3,marginBottom:3}}>
-                  {price===0
-                    ? <span style={{fontSize:34,fontWeight:600,lineHeight:1,color:isFeatured?'#fff':T.textPrimary,letterSpacing:'-.04em'}}>Gratis</span>
-                    : <><span style={{fontSize:34,fontWeight:600,lineHeight:1,color:isFeatured?'#fff':T.textPrimary,letterSpacing:'-.04em'}}>{price}€</span><span style={{fontSize:12.5,color:isFeatured?'rgba(255,255,255,.64)':T.textMuted}}>/Mo</span></>
-                  }
-                </div>
-                <div style={{fontSize:11.5,color:isFeatured?'rgba(255,255,255,.64)':T.textMuted,marginBottom:3}}>{p.docs}</div>
-                <div style={{fontSize:11,color:isFeatured?'rgba(255,255,255,.64)':T.textMuted,marginBottom:14}}>{billingYearly&&p.yearly>0?`${p.yearly*12}€/Jahr`:p.sub}</div>
-
-                {/* ROI badge */}
-                {p.roi&&(
-                  <div style={{background:isFeatured?'rgba(255,255,255,.1)':T.greenBg,border:`1px solid ${isFeatured?'rgba(255,255,255,.15)':T.greenBdr}`,borderRadius:8,padding:'6px 10px',fontSize:11.5,color:isFeatured?'rgba(255,255,255,.7)':T.green,fontWeight:500,marginBottom:14,lineHeight:1.4}}>
-                    {p.roi}
-                  </div>
-                )}
-
-                <div style={{height:1,background:isFeatured?'rgba(255,255,255,.1)':T.bgBorder,margin:'0 0 14px'}}/>
-
-                {/* Features */}
-                <div style={{flex:1}}>
-                  {p.features.map((f,j)=>(
-                    <div key={j} style={{display:'flex',gap:7,marginBottom:7,fontSize:12.5,color:j===0?(isFeatured?'#fff':T.textPrimary):(isFeatured?'rgba(255,255,255,.55)':T.textSecondary),alignItems:'flex-start'}}>
-                      <span style={{fontSize:8,color:isFeatured?'rgba(255,255,255,.4)':T.accent,flexShrink:0,fontWeight:700,marginTop:3}}>✓</span>{f}
-                    </div>
-                  ))}
-                </div>
-
-                {/* CTA */}
-                <button onClick={()=>onEnter(p.key)} style={{marginTop:16,width:'100%',display:'flex',justifyContent:'center',alignItems:'center',gap:5,background:isFeatured?'rgba(255,255,255,.12)':'transparent',color:isFeatured?'#fff':T.accent,border:isFeatured?'1px solid rgba(255,255,255,.2)':`1px solid ${T.accentPale}`,padding:'11px',fontSize:13.5,fontWeight:600,borderRadius:10,cursor:'pointer',fontFamily:F.ui,transition:'all .15s'}} onMouseEnter={e=>{e.currentTarget.style.opacity='.8';}} onMouseLeave={e=>{e.currentTarget.style.opacity='1';}}>
-                  {p.cta} →
-                </button>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Overage note */}
-        <div className="reveal lp-2col" style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)',gap:10}}>
-          <div style={{padding:'13px 18px',background:T.bgSubtle,border:`1px solid ${T.bgBorder}`,borderRadius:12,display:'flex',alignItems:'flex-start',gap:10}}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{flexShrink:0,marginTop:1}}><circle cx="8" cy="8" r="7" stroke={T.accent} strokeWidth="1.5"/><path d="M8 5v3.5M8 11v.5" stroke={T.accent} strokeWidth="1.5" strokeLinecap="round"/></svg>
-            <div>
-              <div style={{fontSize:13,fontWeight:600,color:T.textPrimary,marginBottom:3}}>Kein Zwangsupgrade bei Überschreitung</div>
-              <div style={{fontSize:12.5,color:T.textSecondary}}>Zusätzliche Rechnungen werden flexibel mit <strong>0,50€/Rechnung</strong> berechnet — kein sofortiger Plan-Wechsel nötig.</div>
-            </div>
-          </div>
-          <div style={{padding:'13px 18px',background:T.bgSubtle,border:`1px solid ${T.bgBorder}`,borderRadius:12,display:'flex',alignItems:'flex-start',gap:10}}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{flexShrink:0,marginTop:1}}><path d="M3 8l4 4 6-7" stroke={T.green} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-            <div>
-              <div style={{fontSize:13,fontWeight:600,color:T.textPrimary,marginBottom:3}}>Inbound-Empfang in allen Tarifen</div>
-              <div style={{fontSize:12.5,color:T.textSecondary}}>Seit Januar 2025 gesetzlich verpflichtend für alle Unternehmen — deshalb in jedem Plan kostenlos inklusive.</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    {/* CTA */}
-    <section style={{padding:'104px clamp(16px,4vw,56px) 88px',textAlign:'center'}}>
-      <span className="reveal badge badge-blue" style={{marginBottom:18,fontSize:12}}>3,5 Mio. Unternehmen betroffen</span>
-      <h2 className="reveal display" style={{fontSize:'clamp(32px,4.4vw,56px)',marginBottom:14}}>Bereit für die erste E-Rechnung?</h2>
-      <p className="reveal" style={{color:T.textSecondary,fontSize:17,marginBottom:32}}>Eigene Adresse in zwei Minuten. Kostenlos starten, jederzeit kündbar.</p>
-      <button className="reveal btn btn-primary btn-xl" onClick={onEnter}>Kostenlos starten →</button>
-    </section>
-
-    {/* FOOTER */}
-    <footer style={{borderTop:`1px solid ${T.bgBorder}`,margin:'0 clamp(16px,5vw,96px)',padding:'28px 0 36px',display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:12}}>
-      <Wordmark size={18}/>
-      <div style={{fontSize:12,color:T.textMuted}}>© {new Date().getFullYear()} invoiq · Made in Germany · EN 16931 · GoBD · DSGVO</div>
-      <div style={{display:'flex',gap:16}}>{[['Impressum','impressum'],['Datenschutz','datenschutz'],['AGB','agb']].map(([l,s])=><button key={l} onClick={()=>onLegal(s)} style={{fontSize:12,color:T.textMuted,background:'none',border:'none',cursor:'pointer',fontFamily:F.ui}} onMouseEnter={e=>e.target.style.color=T.textPrimary} onMouseLeave={e=>e.target.style.color=T.textMuted}>{l}</button>)}</div>
-    </footer>
-  </div>);
-}
-
 // ── AUTH ──────────────────────────────────────────────────────
 // Markenfläche neben Login/Registrierung (nur Desktop, rein dekorativ)
 function AuthAside(){
   const pts=[
-    ['M3 8l4 4 6-7','Geprüft nach EN 16931','XRechnung erzeugt · SHA-256 versiegelt'],
-    ['M8 14s4.5-3.8 4.5-7.2a4.5 4.5 0 00-9 0C3.5 10.2 8 14 8 14zM8 5.2a1.8 1.8 0 110 3.6 1.8 1.8 0 010-3.6z','Hosting in Frankfurt','Datenhaltung in der EU (AWS Frankfurt). DSGVO-konform.'],
-    ['M3.5 7h9v6.5h-9zM5.5 7V5a2.5 2.5 0 015 0v2','Revisionssicher nach GoBD','Unveränderbar archiviert, zehn Jahre gemäß § 147 AO.'],
+    ['M3 8l4 4 6-7','Geprüft nach EN 16931','Fehlende Pflichtangaben sehen Sie vor dem Senden.'],
+    ['M8 14s4.5-3.8 4.5-7.2a4.5 4.5 0 00-9 0C3.5 10.2 8 14 8 14zM8 5.2a1.8 1.8 0 110 3.6 1.8 1.8 0 010-3.6z','Datenbank in Frankfurt','Ihre Rechnungsdaten liegen in Deutschland.'],
+    ['M3.5 7h9v6.5h-9zM5.5 7V5a2.5 2.5 0 015 0v2','Archiv mit Prüfwert','Zehn Jahre aufbewahrt, Änderungen fallen auf.'],
   ];
   return(<aside className="auth-aside" aria-hidden="true">
     <Wordmark size={20} inverted/>
     <div>
-      <div style={{fontFamily:F.display,fontSize:'clamp(34px,3.4vw,48px)',lineHeight:1.05,letterSpacing:'-.025em',fontWeight:400,maxWidth:460,marginBottom:28}}>E-Rechnungen, die einfach <em style={{fontStyle:'italic',color:'#8FB4FF'}}>ankommen.</em></div>
+      <div style={{fontFamily:F.display,fontSize:'clamp(34px,3.4vw,48px)',lineHeight:1.08,letterSpacing:'-.038em',fontWeight:680,maxWidth:460,marginBottom:28}}>E-Rechnungen schreiben, prüfen und senden.</div>
       <div style={{background:'rgba(255,255,255,.06)',border:'1px solid rgba(255,255,255,.12)',borderRadius:14,padding:16,maxWidth:420,backdropFilter:'blur(6px)',boxShadow:'0 24px 48px -24px rgba(0,0,0,.5)'}}>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}}>
-          <span style={{fontFamily:F.mono,fontSize:12.5,color:'#C9D0E0'}}>INV-2025-041</span>
-          <span style={{fontSize:11.5,fontWeight:600,color:'#6EE7A8',background:'rgba(110,231,168,.12)',border:'1px solid rgba(110,231,168,.25)',borderRadius:999,padding:'2px 9px'}}>Zugestellt</span>
+          <span style={{fontFamily:F.mono,fontSize:12.5,color:'#C9D0E0'}}>Beispiel 2026-041</span>
+          <span style={{fontSize:11.5,fontWeight:600,color:'#6EE7A8',background:'rgba(110,231,168,.12)',border:'1px solid rgba(110,231,168,.25)',borderRadius:999,padding:'2px 9px'}}>Gesendet</span>
         </div>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline'}}>
           <span style={{fontSize:14,color:'#E6E9F2',fontWeight:500}}>Müller GmbH</span>
           <span style={{fontSize:22,fontWeight:600,letterSpacing:'-.03em',color:'#fff'}}>4.284 €</span>
         </div>
         <div style={{display:'flex',gap:6,marginTop:12}}>
-          {['XRechnung','ZUGFeRD','Peppol'].map(t=><span key={t} style={{fontSize:11,fontWeight:600,color:'#C9D0E0',border:'1px solid rgba(255,255,255,.14)',borderRadius:6,padding:'2px 7px'}}>{t}</span>)}
+          {['XRechnung','ZUGFeRD','Factur-X'].map(t=><span key={t} style={{fontSize:11,fontWeight:600,color:'#C9D0E0',border:'1px solid rgba(255,255,255,.14)',borderRadius:6,padding:'2px 7px'}}>{t}</span>)}
         </div>
       </div>
     </div>
@@ -946,7 +226,7 @@ function Auth({mode,onSwitch,onSuccess,loading,notify}){
     <div style={{width:"100%",maxWidth:400}}>
       <div style={{textAlign:"center",marginBottom:28}}><Wordmark size={24}/></div>
       <div className="card sci auth-card" style={{padding:32,boxShadow:T.shadow3}}>
-        <h2 style={{fontFamily:F.display,fontSize:32,fontWeight:400,lineHeight:1.1,color:T.textPrimary,marginBottom:5,letterSpacing:"-.02em"}}>Passwort vergessen?</h2>
+        <h2 style={{fontFamily:F.display,fontSize:26,fontWeight:680,lineHeight:1.1,color:T.textPrimary,marginBottom:5,letterSpacing:"-.02em"}}>Passwort vergessen?</h2>
         {forgotSent?(
           <>
             <p style={{fontSize:13.5,color:T.textSecondary,lineHeight:1.6,marginBottom:20}}>Falls ein Konto mit <strong>{form.email}</strong> existiert, haben wir einen Reset-Link gesendet. Der Link ist 1 Stunde gültig — bitte auch den Spam-Ordner prüfen.</p>
@@ -972,8 +252,8 @@ function Auth({mode,onSwitch,onSuccess,loading,notify}){
     <div style={{width:"100%",maxWidth:400}}>
       <div style={{textAlign:"center",marginBottom:28}}><Wordmark size={24}/></div>
       <div className="card sci auth-card" style={{padding:32,boxShadow:T.shadow3}}>
-        <h2 style={{fontFamily:F.display,fontSize:32,fontWeight:400,lineHeight:1.1,color:T.textPrimary,marginBottom:5,letterSpacing:"-.02em"}}>{mode==="login"?"Willkommen zurück.":"Konto erstellen."}</h2>
-        <p style={{fontSize:13,color:T.textMuted,marginBottom:24}}>{mode==="login"?"E-Invoice Compliance — automatisch.":"Kostenlos starten — in 2 Minuten."}</p>
+        <h2 style={{fontFamily:F.display,fontSize:26,fontWeight:680,lineHeight:1.1,color:T.textPrimary,marginBottom:5,letterSpacing:"-.02em"}}>{mode==="login"?"Willkommen zurück.":"Konto erstellen."}</h2>
+        <p style={{fontSize:13,color:T.textMuted,marginBottom:24}}>{mode==="login"?"E-Rechnungen schreiben, prüfen und senden.":"Kostenlos starten — in 2 Minuten."}</p>
         <div style={{display:"flex",flexDirection:"column",gap:13}}>
           {mode==="register"&&<>
             <div><label className="label">Name</label><input className="input" value={form.full_name} onChange={e=>upd("full_name",e.target.value)} placeholder="Max Mustermann"/></div>
@@ -1023,19 +303,19 @@ function ResetPassword({onDone,notify}){
       <div className="card sci auth-card" style={{padding:32,boxShadow:T.shadow3}}>
         {done?(
           <>
-            <h2 style={{fontFamily:F.display,fontSize:32,fontWeight:400,lineHeight:1.1,color:T.textPrimary,marginBottom:8}}>Passwort geändert ✓</h2>
+            <h2 style={{fontFamily:F.display,fontSize:26,fontWeight:680,lineHeight:1.1,color:T.textPrimary,marginBottom:8}}>Passwort geändert ✓</h2>
             <p style={{fontSize:13.5,color:T.textSecondary,marginBottom:20}}>Sie können sich jetzt mit dem neuen Passwort anmelden.</p>
             <button className="btn btn-primary" style={{width:"100%",justifyContent:"center",padding:"11px"}} onClick={onDone}>Zur Anmeldung →</button>
           </>
         ):!token?(
           <>
-            <h2 style={{fontFamily:F.display,fontSize:32,fontWeight:400,lineHeight:1.1,color:T.textPrimary,marginBottom:8}}>Link ungültig</h2>
+            <h2 style={{fontFamily:F.display,fontSize:26,fontWeight:680,lineHeight:1.1,color:T.textPrimary,marginBottom:8}}>Link ungültig</h2>
             <p style={{fontSize:13.5,color:T.textSecondary,marginBottom:20}}>Dieser Reset-Link ist unvollständig. Bitte fordern Sie über „Passwort vergessen?" einen neuen an.</p>
             <button className="btn btn-ghost" style={{width:"100%",justifyContent:"center"}} onClick={onDone}>Zur Anmeldung →</button>
           </>
         ):(
           <>
-            <h2 style={{fontFamily:F.display,fontSize:32,fontWeight:400,lineHeight:1.1,color:T.textPrimary,marginBottom:5}}>Neues Passwort vergeben</h2>
+            <h2 style={{fontFamily:F.display,fontSize:26,fontWeight:680,lineHeight:1.1,color:T.textPrimary,marginBottom:5}}>Neues Passwort vergeben</h2>
             <p style={{fontSize:13,color:T.textMuted,marginBottom:20}}>Mindestens 8 Zeichen.</p>
             <div style={{display:"flex",flexDirection:"column",gap:13}}>
               <div><label className="label">Neues Passwort</label><input className="input" type="password" value={pw} onChange={e=>setPw(e.target.value)} autoFocus/></div>
@@ -1076,6 +356,7 @@ NAV_ICONS["drafts"]=NAV_ICONS.invoices; NAV_ICONS["settings-team"]=NAV_ICONS.kun
 const PLAN_NAMES={free:"Free",starter:"Basis",business:"Plus",enterprise:"Premium",pro:"Premium"};
 const planName=(p)=>PLAN_NAMES[String(p||"free").toLowerCase()]||(p?String(p):"Free");
 
+const SWIPE_VIEWS=["dashboard","invoices","inbound","archive"];
 function AppShell({user,org,nav,setNav,onLogout,onAdmin,onSearch,onNewInvoice,children}){
   // Kanzlei-Portal ab Business-Plan (siehe Pricing: Business/Pro/Enterprise enthalten es)
   const plan = (org?.plan||'free').toLowerCase();
@@ -1085,6 +366,12 @@ function AppShell({user,org,nav,setNav,onLogout,onAdmin,onSearch,onNewInvoice,ch
   const [userMenu,setUserMenu]=useState(false);
   const [searchQ,setSearchQ]=useState("");
   const go=(key)=>{setNav(key);setMobileNav(false);};
+  // Handy: seitlich zwischen den Hauptbereichen wischen. Nicht, solange ein
+  // Formular oder Dialog offen ist, damit keine Eingaben verloren gehen.
+  const isPhone=()=>window.matchMedia("(max-width:768px)").matches&&!document.querySelector("main .form-actions,.modal-overlay,.detail-panel");
+  const swipeNav=(d)=>{if(!isPhone()||mobileNav)return;const i=SWIPE_VIEWS.indexOf(nav);if(i<0)return;const n=SWIPE_VIEWS[i+d];if(n)go(n);else if(d<0)setMobileNav(true);};
+  const mainSwipe=useSwipe({onLeft:()=>swipeNav(1),onRight:()=>swipeNav(-1)});
+  const navDrag=useDragDismiss(-1,()=>setMobileNav(false));
   const toggleCollapse=()=>{setCollapsed(c=>{const n=!c;if(typeof localStorage!=="undefined")localStorage.setItem("invoiq_sidebar_collapsed",n?"1":"0");return n;});};
 
   const sections=[
@@ -1126,18 +413,18 @@ function AppShell({user,org,nav,setNav,onLogout,onAdmin,onSearch,onNewInvoice,ch
   const isAdmin=["owner","admin","super_admin"].includes(user?.role);
 
   const NavBtn=({k,label})=>(
-    <button className={`nav-item ${nav===k?"active":""}`} onClick={()=>go(k)} title={collapsed?label:undefined} aria-current={nav===k?"page":undefined}>
+    <button className={`nav-item ${nav===k||(k==="settings"&&nav==="settings-billing")?"active":""}`} onClick={()=>go(k)} title={collapsed?label:undefined} aria-current={nav===k?"page":undefined}>
       {NAV_ICONS[k]||NAV_ICONS.dashboard}<span className="nav-label" style={{flex:1}}>{label}</span>
       {k==="steuerberater"&&!hasKanzlei&&<span className="nav-label" style={{fontSize:10,background:"rgba(45,212,191,.16)",color:T.tealBright,borderRadius:999,padding:"1px 7px",fontWeight:600,letterSpacing:".02em"}}>PRO</span>}
     </button>
   );
   const orgInitials=(org?.name||"–").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
   const userInitials=(user?.full_name||"U").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
-  const pageTitle={"dashboard":"Übersicht","invoices":"Ausgang","scanner":"Scan & Import","inbound":"Eingang","belege":"Belege & Aufträge","artikel":"Artikel & Leistungen","kunden":"Kunden","steuerberater":"Kanzlei-Portal","archive":"Archiv","settings":"Einstellungen","ki":"KI-Berater","drafts":"Entwürfe","settings-team":"Benutzer","erp-mm":"ERP · Materialwirtschaft","erp-pp":"ERP · Produktion","erp-co":"ERP · Controlling","erp-hcm":"ERP · Personal","erp-crm":"ERP · CRM","erp-pm":"ERP · Projekte","erp-qm":"ERP · Qualität","erp-dms":"ERP · Dokumente"}[nav]||nav;
+  const pageTitle={"dashboard":"Übersicht","invoices":"Ausgang","scanner":"Scan & Import","inbound":"Eingang","belege":"Belege & Aufträge","artikel":"Artikel & Leistungen","kunden":"Kunden","steuerberater":"Kanzlei-Portal","archive":"Archiv","settings":"Einstellungen","settings-billing":"Einstellungen","ki":"KI-Berater","drafts":"Entwürfe","settings-team":"Benutzer","erp-mm":"ERP · Materialwirtschaft","erp-pp":"ERP · Produktion","erp-co":"ERP · Controlling","erp-hcm":"ERP · Personal","erp-crm":"ERP · CRM","erp-pm":"ERP · Projekte","erp-qm":"ERP · Qualität","erp-dms":"ERP · Dokumente"}[nav]||nav;
 
   return(<div style={{display:"flex",minHeight:"100vh",background:T.bgSubtle}}>
     {mobileNav&&<div className="mobile-nav-overlay" onClick={()=>setMobileNav(false)}/>}
-    <aside className={`sidebar ${mobileNav?"mobile-open":""} ${collapsed&&!mobileNav?"collapsed":""}`}>
+    <aside {...(mobileNav?navDrag:{})} className={`sidebar ${mobileNav?"mobile-open":""} ${collapsed&&!mobileNav?"collapsed":""}`}>
       <div style={{padding:collapsed?"20px 0 0":"20px 14px 0",display:"flex",flexDirection:"column",alignItems:collapsed?"center":"stretch",gap:18}}>
         <div style={{padding:collapsed?0:"0 8px"}}><Wordmark size={20} inverted iconOnly={collapsed&&!mobileNav}/></div>
         {org&&<button className="sb-hide" onClick={()=>go("settings")} style={{display:"flex",alignItems:"center",gap:10,width:"100%",padding:"9px 10px",background:T.sideCard,border:`1px solid ${T.sideBorder}`,borderRadius:10,fontFamily:F.ui,textAlign:"left",cursor:"pointer"}}>
@@ -1168,7 +455,7 @@ function AppShell({user,org,nav,setNav,onLogout,onAdmin,onSearch,onNewInvoice,ch
         {org&&<div className="sb-hide" style={{background:T.sideCard,border:`1px solid ${T.sideBorder}`,borderRadius:12,padding:14,marginBottom:12,display:"flex",flexDirection:"column",gap:10}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline"}}>
             <span style={{fontSize:12.5,fontWeight:600,color:T.sideText}}>Belege diesen Monat</span>
-            <span style={{fontSize:12,color:T.sideMuted}} className="num">{org.plan_doc_used||0} / {org.plan_doc_limit||10}</span>
+            <span style={{fontSize:12,color:T.sideMuted}} className="num">{org.plan_doc_used||0}{org.plan_doc_limit>=99999?" · unbegrenzt":` / ${org.plan_doc_limit||10}`}</span>
           </div>
           <div className="progress"><div className="progress-fill" style={{width:`${pct}%`,background:pct>=90?T.red:`linear-gradient(90deg,${T.accentBright},${T.tealBright})`}}/></div>
         </div>}
@@ -1227,8 +514,14 @@ function AppShell({user,org,nav,setNav,onLogout,onAdmin,onSearch,onNewInvoice,ch
           </>}
         </div>
       </div>
-      <main style={{flex:1,overflowY:"auto",padding:"36px 40px 48px"}}><div style={{maxWidth:1280,margin:"0 auto"}}>{children}</div></main>
+      <main {...mainSwipe} style={{flex:1,overflowY:"auto",padding:"36px 40px 48px"}}><div style={{maxWidth:1280,margin:"0 auto"}}>{children}</div></main>
     </div>
+    <nav className="bottom-nav" aria-label="Schnellzugriff">
+      {[["dashboard","Übersicht"],["invoices","Ausgang"],["new","Neu"],["inbound","Eingang"],["more","Mehr"]].map(([k,l])=>k==="new"
+        ?<button key={k} className="bn-new" aria-label="Neue Rechnung" onClick={()=>onNewInvoice?onNewInvoice():go("invoices")}><svg width="22" height="22" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg></button>
+        :<button key={k} aria-current={nav===k?"page":undefined} aria-expanded={k==="more"?mobileNav:undefined} onClick={()=>k==="more"?setMobileNav(true):go(k)}>
+          {k==="more"?<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>:NAV_ICONS[k]}<span>{l}</span></button>)}
+    </nav>
   </div>);
 }
 
@@ -1345,7 +638,7 @@ function Dashboard({user,org,notify,onNav}){
           <span style={{width:7,height:7,borderRadius:999,background:addr?'#5FD39A':'#E9B45A'}}/>Ihre E-Rechnungs-Adresse · {addr?'Empfang aktiv':'wird eingerichtet'}
         </div>
         <div style={{fontFamily:F.mono,fontSize:'clamp(14px,1.6vw,19px)',fontWeight:500,wordBreak:'break-all'}}>{addr||'Wird eingerichtet…'}</div>
-        <div style={{fontSize:12.5,color:'rgba(255,255,255,.6)',marginTop:4}}>Lieferanten senden hierhin – invoiq erfasst, prüft und archiviert automatisch.</div>
+        <div style={{fontSize:12.5,color:'rgba(255,255,255,.6)',marginTop:4}}>Lieferanten senden hierhin – invoiq erfasst und prüft automatisch.</div>
       </div>
       {addr&&<button className="btn" style={{height:40,padding:'0 16px',border:'1px solid rgba(255,255,255,.18)',background:'rgba(255,255,255,.08)',color:'#fff'}}
         onClick={()=>{ navigator.clipboard.writeText(addr); notify('Adresse kopiert','success'); }}>
@@ -1445,7 +738,7 @@ function Dashboard({user,org,notify,onNav}){
         </div>
         {[
           {ok:!errorsTotal, t:'EN 16931-Validierung', d:errorsTotal?`${errorsTotal} Beleg${errorsTotal===1?'':'e'} mit Fehlern – bitte prüfen`:'Alle Belege bestanden', nav:'invoices'},
-          {ok:true, t:'GoBD-Archiv', d:'Revisionssicher, SHA-256-versiegelt', nav:'archive'},
+          {ok:true, t:'Archiv', d:'10 Jahre aufbewahrt, mit SHA-256-Prüfwert', nav:'archive'},
           {ok:true, t:'Datenstandort', d:'Frankfurt am Main · DSGVO', nav:null},
           {ok:true, t:'DATEV-Export', d:'Eingangsbelege für die Kanzlei bereitstellen', nav:'inbound', cta:'Öffnen'},
         ].map((r,i,arr)=>(
@@ -1496,6 +789,8 @@ function Dashboard({user,org,notify,onNav}){
 // ── DOCUMENTS ─────────────────────────────────────────────────
 function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onClearSearch=null,initialFilter=null}){
   const [emailModal,setEmailModal] = useState(false);
+  const detailDrag=useDragDismiss(1,()=>setDetail(null));
+  const touch=typeof window!=="undefined"&&window.matchMedia("(pointer:coarse)").matches;
   const [senderCopy,setSenderCopy] = useState(true);
   const [emailTo,setEmailTo]       = useState('');
   const [sending,setSending]       = useState(false);
@@ -1519,7 +814,7 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
     setSending(true);
     try {
       const r = await api.sendViaPeppol(currentInvId, peppolId);
-      if (r.demo) notify('Demo-Modus: PEPPOLSOFT_API_KEY in Railway setzen','info');
+      if (r.demo) notify('Testmodus: Die Rechnung wurde nicht über Peppol verschickt','info');
       else notify(`Peppol-Versand erfolgreich ✓ (ID: ${r.transmission_id})`,'success');
       setPeppolModal(false); setPeppolId('');
     } catch(e){ notify(e.message,'error'); }
@@ -1807,7 +1102,7 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
       </div>
 
       {detail&&<div className="detail-backdrop" onClick={()=>setDetail(null)}/>}
-      {detail&&<aside className="detail-panel card sci" aria-label={`Rechnung ${detail.invoice_number}`}>
+      {detail&&<aside {...detailDrag} className="detail-panel card sci" aria-label={`Rechnung ${detail.invoice_number}`}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
           <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
             <span className="mono" style={{fontSize:13,color:T.textSecondary}}>{detail.invoice_number}</span>
@@ -1901,7 +1196,7 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
     {emailModal&&<div className="modal-overlay" onClick={()=>setEmailModal(false)}>
       <div className="modal sci" onClick={e=>e.stopPropagation()}>
         <div style={{display:"flex",justifyContent:"space-between",marginBottom:16}}>
-          <div style={{fontSize:16,fontWeight:700,color:T.textPrimary}}>✉ Per E-Mail senden</div>
+          <div style={{fontSize:16,fontWeight:700,color:T.textPrimary}}>Per E-Mail senden</div>
           <button onClick={()=>setEmailModal(false)} style={{background:"none",border:"none",cursor:"pointer",fontSize:20,color:T.textMuted}}>×</button>
         </div>
         <div style={{marginBottom:12}}><label className="label">Empfänger-E-Mail</label><input className="input" type="email" placeholder="kunde@firma.de" value={emailTo} onChange={e=>setEmailTo(e.target.value)} autoFocus/></div>
@@ -1911,8 +1206,9 @@ function Invoices({notify,initialView=null,onNavDone=null,searchQuery=null,onCle
         </div>
         <div style={{display:"flex",gap:8,justifyContent:"flex-end"}}>
           <button className="btn btn-ghost" onClick={()=>setEmailModal(false)}>Abbrechen</button>
-          <button className="btn btn-primary" onClick={doSendEmail} disabled={sending}>{sending?<><Spinner size={14} color="#fff"/>&nbsp;Wird gesendet...</>:"Senden →"}</button>
+          {!touch&&<button className="btn btn-primary" onClick={doSendEmail} disabled={sending}>{sending?<><Spinner size={14} color="#fff"/>&nbsp;Wird gesendet...</>:"Senden"}</button>}
         </div>
+        {touch&&<div style={{marginTop:14}}><SlideToConfirm label="Zum Senden schieben" busyLabel="Wird gesendet" busy={sending} disabled={!emailTo.trim()} onConfirm={doSendEmail}/></div>}
       </div>
     </div>}
   </div>);
@@ -2086,7 +1382,7 @@ function DokumentenScanner({ notify }) {
             {n:'01',title:'Fotografieren oder hochladen',desc:'PDF oder Foto der Papierrechnung — Kamera oder Datei'},
             {n:'02',title:'DSGVO-Hinweis bestätigen',desc:'Einmalige Zustimmung — keine Datenspeicherung'},
             {n:'03',title:'Felder werden erkannt',desc:'Alle Rechnungsfelder automatisch extrahiert & prüfbar'},
-            {n:'04',title:'XRechnung herunterladen',desc:'EN 16931-konform, GoBD-archiviert, sofort einsatzbereit'},
+            {n:'04',title:'XRechnung herunterladen',desc:'Geprüfte XRechnung zum Herunterladen'},
           ].map((s,i)=>(
             <div key={i} style={{display:'flex',gap:12,alignItems:'flex-start'}}>
               <div style={{width:26,height:16,borderRadius:3,background:T.brand,display:'flex',alignItems:'center',justifyContent:'center',fontSize:9,fontWeight:800,color:'rgba(255,255,255,.7)',flexShrink:0,marginTop:2}}>{s.n}</div>
@@ -2414,14 +1710,14 @@ function InboundScreen({notify, org}){
             <h1 className="h1">Eingang</h1>
             <span className="badge badge-red" style={{fontSize:10.5}}>Pflicht seit Jan 2025</span>
           </div>
-          <p style={{fontSize:13,color:T.textMuted}}>Eingehende Rechnungen per E-Mail — automatisch geparst, mit SEPA-Zahlung per Klick.</p>
+          <p style={{fontSize:13,color:T.textMuted}}>Eingehende Rechnungen per E-Mail — automatisch ausgelesen. SEPA-Datei für Ihr Online-Banking inklusive.</p>
         </div>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
           <button className="btn btn-ghost btn-sm" onClick={()=>api.datevExportInbound('',null,null).then(()=>notify('DATEV-Export heruntergeladen ✓','success')).catch(e=>notify(e.message,'error'))}>↓ DATEV-Export</button>
           <button className="btn btn-ghost btn-sm" onClick={()=>{
             navigator.clipboard.writeText(`${emailSlug}@rechnungen.invoiq.de`);
             notify(`E-Mail-Adresse kopiert ✓`,'success');
-          }}>📋 Meine Eingangs-E-Mail</button>
+          }}>Meine Eingangs-E-Mail</button>
         </div>
       </div>
 
@@ -3737,8 +3033,8 @@ function ArchiveScreen({notify}){
     <div className="fi">
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:22}}>
         <div>
-          <h1 className="h1" style={{marginBottom:4}}>GoBD-Archiv</h1>
-          <p style={{fontSize:13,color:T.textMuted}}>SHA-256-gesichert · unveränderlich · §147 AO · 10 Jahre Aufbewahrung</p>
+          <h1 className="h1" style={{marginBottom:4}}>Archiv</h1>
+          <p style={{fontSize:13,color:T.textMuted}}>10 Jahre Aufbewahrung, Änderungen fallen über den SHA-256-Prüfwert auf</p>
         </div>
         <div style={{display:'flex',gap:8}}>
           <button className="btn btn-ghost btn-sm" onClick={downloadAuditLog}>↓ Audit-Protokoll</button>
@@ -3768,8 +3064,8 @@ function ArchiveScreen({notify}){
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><rect x="3" y="9" width="14" height="9" rx="2" stroke="#fff" strokeWidth="1.8"/><path d="M6.5 9V6.5a3.5 3.5 0 017 0V9" stroke="#fff" strokeWidth="1.8" strokeLinecap="round"/></svg>
         </div>
         <div style={{flex:'1 1 200px'}}>
-          <div style={{fontSize:13.5,fontWeight:700,color:T.textPrimary,marginBottom:3}}>Revisionssicheres Archiv — automatisch</div>
-          <div style={{fontSize:12.5,color:T.textSecondary}}>Jedes Dokument wird beim Speichern gehasht (SHA-256), unveränderlich in AWS Frankfurt gespeichert und automatisch 10 Jahre aufbewahrt. Jede Änderung ist im Audit-Trail protokolliert.</div>
+          <div style={{fontSize:13.5,fontWeight:700,color:T.textPrimary,marginBottom:3}}>So schützt das Archiv Ihre Rechnungen</div>
+          <div style={{fontSize:12.5,color:T.textSecondary}}>Jede archivierte Rechnung bekommt einen SHA-256-Prüfwert und wird 10 Jahre verschlüsselt aufbewahrt. Die Integritätsprüfung zeigt, ob eine Datei verändert wurde.</div>
         </div>
         <button className="btn btn-success btn-sm" onClick={runIntegrityCheck} disabled={verifying}>{verifying?'Prüft...':'Integrität prüfen'}</button>
       </div>
@@ -3848,19 +3144,14 @@ function ArchiveScreen({notify}){
 // SETTINGS — Firmendaten, API, Plan, Team
 // ══════════════════════════════════════════════════════════════
 
-// API & Webhooks — echte Daten statt hartkodiertem Demo-Key
+// API-Zugang — echte Daten statt hartkodiertem Demo-Key
 function ApiSettingsTab({org,notify}){
   const[apiKey,setApiKey]=useState(org?.api_key||'');
   const[keyVisible,setKeyVisible]=useState(false);
   const[rotating,setRotating]=useState(false);
-  const[webhooks,setWebhooks]=useState([]);
-  const[whUrl,setWhUrl]=useState('');
-  const[whSaving,setWhSaving]=useState(false);
-  const[newSecret,setNewSecret]=useState(null);
 
   useEffect(()=>{
     if(!apiKey)api.me().then(d=>setApiKey(d.org?.api_key||'')).catch(()=>{});
-    api.get('/webhooks').then(d=>setWebhooks(d.webhooks||[])).catch(()=>setWebhooks([]));
   },[]);
 
   const rotate=async()=>{
@@ -3869,27 +3160,6 @@ function ApiSettingsTab({org,notify}){
     try{const d=await api.post('/auth/rotate-api-key',{});setApiKey(d.api_key);setKeyVisible(true);notify('Neuer API-Key generiert ✓','success');}
     catch(e){notify(e.message,'error');}
     setRotating(false);
-  };
-
-  const addWebhook=async()=>{
-    if(!whUrl||!whUrl.startsWith('https://')){notify('Bitte eine gültige https://-URL eingeben','error');return;}
-    setWhSaving(true);
-    try{
-      const d=await api.post('/webhooks',{url:whUrl});
-      setNewSecret(d.secret_shown_once);
-      setWhUrl('');
-      const l=await api.get('/webhooks');setWebhooks(l.webhooks||[]);
-      notify('Webhook angelegt ✓','success');
-    }catch(e){notify(e.message,'error');}
-    setWhSaving(false);
-  };
-
-  const deleteWebhook=async(id)=>{
-    try{
-      await api.req('DELETE',`/webhooks/${id}`);
-      setWebhooks(w=>w.filter(x=>x.id!==id));
-      notify('Webhook gelöscht','success');
-    }catch(e){notify(e.message,'error');}
   };
 
   const maskedKey=apiKey?(keyVisible?apiKey:apiKey.slice(0,12)+'••••••••••••••••'):'';
@@ -3923,36 +3193,11 @@ function ApiSettingsTab({org,notify}){
   -d '{"invoice_number":"INV-001","format":"xrechnung",...}'`}</pre>
         </div>
       </div>
-      <div className="card" style={{padding:22}}>
-        <div style={{fontSize:13,fontWeight:700,color:T.textPrimary,marginBottom:16,paddingBottom:12,borderBottom:`1px solid ${T.bgBorder}`}}>Webhooks</div>
-        {newSecret&&(
-          <div style={{padding:'12px 14px',background:T.amberBg,border:`1px solid ${T.amberBdr}`,borderRadius:7,marginBottom:12,fontSize:12.5,color:T.amber}}>
-            <strong>Webhook-Secret (wird nur einmal angezeigt):</strong>
-            <div style={{fontFamily:F.mono,fontSize:11,marginTop:6,wordBreak:'break-all',color:T.textPrimary}}>{newSecret}</div>
-            <button className="btn btn-ghost btn-sm" style={{marginTop:8}} onClick={()=>{navigator.clipboard.writeText(newSecret);notify('Secret kopiert ✓','success');}}>Kopieren</button>
-          </div>
-        )}
-        <div style={{display:'flex',flexDirection:'column',gap:8,marginBottom:14}}>
-          {webhooks.length===0&&<div style={{fontSize:12.5,color:T.textMuted,textAlign:'center',padding:'14px 0'}}>Noch keine Webhooks konfiguriert.</div>}
-          {webhooks.map(w=>(
-            <div key={w.id} style={{display:'flex',alignItems:'center',gap:12,padding:'9px 12px',background:T.bgSubtle,borderRadius:6,border:`1px solid ${T.bgBorder}`}}>
-              <span style={{fontFamily:F.mono,fontSize:11,color:T.accent,flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{w.url}</span>
-              <span className={`badge ${w.active?'badge-green':'badge-gray'}`} style={{fontSize:10}}>{w.active?'Aktiv':'Inaktiv'}</span>
-              <button className="btn btn-danger btn-sm" onClick={()=>deleteWebhook(w.id)}>Löschen</button>
-            </div>
-          ))}
-        </div>
-        <div style={{display:'flex',gap:10,alignItems:'center'}}>
-          <input className="input" placeholder="https://ihre-app.de/webhook" style={{flex:1}} value={whUrl} onChange={e=>setWhUrl(e.target.value)}/>
-          <button className="btn btn-primary btn-sm" onClick={addWebhook} disabled={whSaving}>{whSaving?'Speichert...':'Hinzufügen'}</button>
-        </div>
-        <div style={{fontSize:11.5,color:T.textMuted,marginTop:8}}>Events: invoice.created · invoice.sent · invoice.delivered · invoice.rejected — signiert per HMAC-SHA256 (Header X-Invoiq-Signature).</div>
-      </div>
     </div>
   );
 }
 
-function SettingsScreen({user,org,notify,initialTab}){
+function SettingsScreen({user,org,notify,initialTab,onOrgChange}){
   const inboundAddress = org?.inbound_email || (org?.inbound_email_slug ? `${org.inbound_email_slug}@rechnungen.invoiq.de` : null);
   const[tab,setTab]   = useState(initialTab||'company');
   useEffect(()=>{if(initialTab)setTab(initialTab);},[initialTab]);
@@ -4012,8 +3257,9 @@ function SettingsScreen({user,org,notify,initialTab}){
   const save=async()=>{
     setSaving(true);
     try{
-      await api.saveSettings(form);
-      notify('Gespeichert ✓','success');
+      const d=await api.saveSettings(form);
+      onOrgChange?.();
+      notify(d?.inbound_email_changed?`Gespeichert. Neue Empfangsadresse: ${d.inbound_email}. Die bisherige bleibt gültig.`:'Gespeichert ✓','success');
     }catch(e){
       notify(e.message||'Fehler beim Speichern','error');
     }finally{
@@ -4021,10 +3267,12 @@ function SettingsScreen({user,org,notify,initialTab}){
     }
   };
 
-  const TABS=[['company','Unternehmen'],['formats','Formate & Versand'],['api','API & Webhooks'],['team','Team'],['billing','Plan & Abrechnung']];
+  const tabSwipe=useSwipe({onLeft:()=>stepTab(1),onRight:()=>stepTab(-1)});
+  const stepTab=d=>{if(!window.matchMedia('(max-width:768px)').matches)return;const n=TABS[TABS.findIndex(t=>t[0]===tab)+d];if(n){setTab(n[0]);document.getElementById('settings-tab-'+n[0])?.scrollIntoView({block:'nearest',inline:'center'});}};
+  const TABS=[['company','Unternehmen'],['formats','Formate & Versand'],['api','API'],['team','Team'],['billing','Tarif & Abrechnung']];
 
   return(
-    <div className="fi">
+    <div className="fi" {...tabSwipe} style={{minHeight:"72vh"}}>
       <div style={{marginBottom:22}}>
         <h1 className="h1" style={{marginBottom:4}}>Einstellungen</h1>
         <p style={{fontSize:13,color:T.textMuted}}>Konfigurieren Sie Ihr Konto, Formate und Integrationen.</p>
@@ -4034,7 +3282,7 @@ function SettingsScreen({user,org,notify,initialTab}){
         {/* Sidebar tabs */}
         <div className="card settings-tabs" role="tablist" aria-label="Einstellungsbereiche" style={{padding:'8px',height:'fit-content'}}>
           {TABS.map(([k,l])=>(
-            <button key={k} role="tab" aria-selected={tab===k} onClick={()=>setTab(k)} style={{display:'flex',alignItems:'center',gap:10,width:'100%',textAlign:'left',padding:'9px 11px',marginBottom:2,border:'none',borderRadius:8,cursor:'pointer',fontFamily:F.ui,fontSize:13,fontWeight:tab===k?700:500,color:tab===k?T.accent:T.textSecondary,background:tab===k?T.accentLight:'transparent',transition:'all .15s'}}>
+            <button key={k} id={'settings-tab-'+k} role="tab" aria-selected={tab===k} onClick={()=>setTab(k)} style={{display:'flex',alignItems:'center',gap:10,width:'100%',textAlign:'left',padding:'9px 11px',marginBottom:2,border:'none',borderRadius:8,cursor:'pointer',fontFamily:F.ui,fontSize:13,fontWeight:tab===k?700:500,color:tab===k?T.accent:T.textSecondary,background:tab===k?T.accentLight:'transparent',transition:'all .15s'}}>
               <span style={{width:8,height:8,borderRadius:'50%',background:tab===k?T.accent:T.bgBorder,display:'inline-block',flexShrink:0}}/>
               {l}
             </button>
@@ -4252,25 +3500,6 @@ function SettingsScreen({user,org,notify,initialTab}){
                 </div>
               </div>
               <div className="card" style={{padding:22}}>
-                <div style={{fontSize:13,fontWeight:700,color:T.textPrimary,marginBottom:16,paddingBottom:12,borderBottom:`1px solid ${T.bgBorder}`}}>Compliance-Einstellungen</div>
-                <div style={{display:'flex',flexDirection:'column',gap:12}}>
-                  {[
-                    {key:'auto_archive',label:'Automatische GoBD-Archivierung',sub:'Jedes Dokument wird sofort nach Generierung archiviert'},
-                    {key:'en16931_strict',label:'EN 16931 Strict Mode',sub:'Rechnungen werden vor dem Versand gegen den vollen Standard validiert'},
-                    {key:'peppol_enabled',label:'Peppol-Netzwerk aktivieren',sub:'Direkte Zustellung über das europäische Peppol-Netzwerk (PeppolSoft, $0.10/Dok.)'},
-                    {key:'vida_reporting',label:'ViDA Transaction Reporting (Beta)',sub:'Vorbereitung für EU-Meldepflicht ab 2028 — jetzt aktivieren und Daten sammeln'},
-                  ].map(({key,label,sub})=>(
-                    <div key={key} style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:16,padding:'12px 14px',background:T.bgSubtle,borderRadius:7,border:`1px solid ${T.bgBorder}`}}>
-                      <div>
-                        <div style={{fontSize:13.5,fontWeight:600,color:T.textPrimary,marginBottom:3}}>{label}</div>
-                        <div style={{fontSize:12,color:T.textMuted}}>{sub}</div>
-                      </div>
-                      <div onClick={()=>upd(key,!form[key])} style={{width:40,height:22,borderRadius:11,background:form[key]?T.accent:T.bgBorder,cursor:'pointer',transition:'background .2s',flexShrink:0,position:'relative',marginTop:2}}>
-                        <div style={{position:'absolute',top:3,left:form[key]?20:3,width:16,height:16,borderRadius:'50%',background:'#fff',transition:'left .2s',boxShadow:'0 1px 3px rgba(0,0,0,.2)'}}/>
-                      </div>
-                    </div>
-                  ))}
-                </div>
                 <div style={{display:'flex',justifyContent:'flex-end',marginTop:16}}>
                   <button className="btn btn-primary" onClick={save} disabled={saving}>{saving?<><Spinner color="#fff" size={13}/>&nbsp;Speichern...</>:'Speichern'}</button>
                 </div>
@@ -4299,58 +3528,7 @@ function SettingsScreen({user,org,notify,initialTab}){
             </div>
           )}
 
-          {tab==='billing'&&(
-            <div style={{display:'flex',flexDirection:'column',gap:14}}>
-              <div className="card" style={{padding:22}}>
-                <div style={{fontSize:13,fontWeight:700,color:T.textPrimary,marginBottom:14,paddingBottom:12,borderBottom:`1px solid ${T.bgBorder}`}}>Aktueller Plan</div>
-                <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:16}}>
-                  <div>
-                    <div style={{fontSize:22,fontWeight:800,color:T.textPrimary,letterSpacing:'-.03em',marginBottom:4}}>{org?.plan?.toUpperCase()||'FREE'}</div>
-                    <div style={{fontSize:13.5,color:T.textSecondary}}>{org?.plan_doc_limit||10} Dokumente/Monat · monatlich kündbar</div>
-                  </div>
-                  <div style={{display:'flex',gap:8}}>
-                    <button className="btn btn-ghost" onClick={async()=>{
-                      try{
-                        const d = await api.openBillingPortal();
-                        if(d.portal_url) window.open(d.portal_url,'_blank');
-                      }catch(e){notify(e.message,'error');}
-                    }}>Abrechnung verwalten</button>
-                    <button className="btn btn-primary" onClick={async()=>{
-                      try{
-                        const currentPlan = (org?.plan||'free').toLowerCase();
-                        if(currentPlan==='enterprise'){ notify('Sie haben bereits den höchsten Plan','info'); return; }
-                        const nextPlan = currentPlan==='free'?'starter':currentPlan==='starter'?'business':'enterprise';
-                        const d = await api.createCheckout(nextPlan,'monthly');
-                        if(d.checkout_url) window.location.href = d.checkout_url;
-                      }catch(e){notify(e.message,'error');}
-                    }}>Upgrade →</button>
-                  </div>
-                </div>
-                <div style={{marginBottom:14}}>
-                  <div style={{display:'flex',justifyContent:'space-between',fontSize:12,color:T.textMuted,marginBottom:5}}>
-                    <span>Dokumente diesen Monat</span>
-                    <span style={{fontWeight:600,color:T.textPrimary}}>{org?.plan_doc_used||0} / {org?.plan_doc_limit||100}</span>
-                  </div>
-                  <div className="progress"><div className="progress-fill" style={{width:`${Math.min(100,((org?.plan_doc_used||0)/(org?.plan_doc_limit||10))*100)}%`}}/></div>
-                </div>
-                <div style={{background:T.bgSubtle,borderRadius:6,padding:'10px 14px',fontSize:12.5,color:T.textSecondary,border:`1px solid ${T.bgBorder}`}}>
-                  <strong style={{color:T.textPrimary}}>Überschreitung:</strong> Zusätzliche Rechnungen werden mit 0,50€/Rechnung berechnet — kein Zwangsupgrade.
-                </div>
-              </div>
-              <div className="card" style={{padding:22}}>
-                <div style={{fontSize:13,fontWeight:700,color:T.textPrimary,marginBottom:14,paddingBottom:12,borderBottom:`1px solid ${T.bgBorder}`}}>Zahlungshistorie & Kündigung</div>
-                <div style={{fontSize:13,color:T.textSecondary,lineHeight:1.6}}>
-                  Rechnungen, Zahlungsmethoden und Kündigung verwalten Sie sicher im Stripe-Kundenportal — jederzeit, ohne Mindestlaufzeit.
-                </div>
-                <button className="btn btn-ghost" style={{marginTop:12}} onClick={async()=>{
-                  try{
-                    const d = await api.openBillingPortal();
-                    if(d.portal_url) window.open(d.portal_url,'_blank');
-                  }catch(e){notify(e.message,'error');}
-                }}>Stripe-Kundenportal öffnen →</button>
-              </div>
-            </div>
-          )}
+          {tab==='billing'&&<BillingTab api={api} org={org} notify={notify} onOrgChange={onOrgChange}/>}
         </div>
       </div>
     </div>
@@ -4443,7 +3621,7 @@ function AdminOverview({notify,isSuper}){
                 <td data-label="Kunde" data-m="title"><div style={{display:"flex",alignItems:"center",gap:8}}><div className="avatar">{(org.name||"?")[0]}</div><div><div style={{fontWeight:600,fontSize:13}}>{org.name}</div><div style={{fontSize:10.5,color:T.textMuted}}>{org.vat_id||org.slug}</div></div></div></td>
                 <td data-label="Plan"><StatusBadge status={org.plan}/></td>
                 <td data-label="Status" data-m="status"><StatusBadge status={org.status||"active"}/></td>
-                <td data-label="Dokumente"><div style={{fontSize:12.5}}>{fmtNum(org.plan_doc_used||0)}/{fmtNum(org.plan_doc_limit||100)}</div><div className="progress" style={{width:60,marginTop:3}}><div className="progress-fill" style={{width:`${Math.min(100,((org.plan_doc_used||0)/(org.plan_doc_limit||100))*100)}%`}}/></div></td>
+                <td data-label="Dokumente"><div style={{fontSize:12.5}}>{fmtNum(org.plan_doc_used||0)}{org.plan_doc_limit>=99999?" · unbegrenzt":`/${fmtNum(org.plan_doc_limit||100)}`}</div><div className="progress" style={{width:60,marginTop:3}}><div className="progress-fill" style={{width:`${Math.min(100,((org.plan_doc_used||0)/(org.plan_doc_limit||100))*100)}%`}}/></div></td>
                 <td data-label="MRR" data-m="amount" style={{fontWeight:600}}>{fmtEUR(org.mrr||0)}</td>
               </tr>)}</tbody>
             </table>
@@ -4675,7 +3853,7 @@ function SteuerberaterPortal({ user, org, notify, onBack }) {
           </div>
           {pct > 80 && (
             <div style={{ marginTop: 10, padding: '8px 12px', background: T.amberBg, border: `1px solid ${T.amberBdr}`, borderRadius: 6, fontSize: 12.5, color: T.amber }}>
-              ⚠ Nähert sich dem Limit — der Mandant kann seinen Plan unter Einstellungen → Plan & Abrechnung upgraden.
+              ⚠ Nähert sich dem Limit — der Mandant kann seinen Plan unter Einstellungen → Tarif & Abrechnung upgraden.
             </div>
           )}
         </div>
@@ -4985,7 +4163,7 @@ function LegalPage({ title, onBack, children }) {
       </header>
       <div style={{ maxWidth:760, margin:'0 auto', padding:'48px clamp(16px,4vw,40px) 80px' }}>
         <h1 className="h1" style={{marginBottom:8}}>{title}</h1>
-        <div style={{ fontSize:12.5, color:T.textMuted, marginBottom:36 }}>Stand: Mai 2025</div>
+        <div style={{ fontSize:12.5, color:T.textMuted, marginBottom:36 }}>Stand: Dezember 2026</div>
         <div style={{ fontSize:14.5, color:T.textSecondary, lineHeight:1.85 }}>{children}</div>
       </div>
     </div>
@@ -4999,7 +4177,7 @@ function Li({ items }) { return <ul style={{ paddingLeft:20, marginBottom:14, di
 function Impressum({ onBack }) {
   return (
     <LegalPage title="Impressum" onBack={onBack}>
-      <H>Angaben gemäß § 5 TMG</H>
+      <H>Angaben gemäß § 5 DDG</H>
       <P><strong>invoiq UG (haftungsbeschränkt)</strong> (in Gründung)<br/>
       Musterstraße 1<br/>01234 Dresden<br/>Deutschland</P>
 
@@ -5018,15 +4196,14 @@ function Impressum({ onBack }) {
       <P>Umsatzsteuer-Identifikationsnummer gemäß § 27a UStG:<br/>
       wird nach Eintragung ergänzt.</P>
 
-      <H>Verantwortlich für den Inhalt nach § 55 Abs. 2 RStV</H>
+      <H>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</H>
       <P>Manfred Bell<br/>Musterstraße 1<br/>01234 Dresden</P>
 
       <H>Streitschlichtung</H>
-      <P>Die Europäische Kommission stellt eine Plattform zur Online-Streitbeilegung (OS) bereit: <a href="https://ec.europa.eu/consumers/odr/" style={{ color:T.accent }}>https://ec.europa.eu/consumers/odr/</a></P>
       <P>Wir sind nicht bereit oder verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen.</P>
 
       <H>Haftung für Inhalte</H>
-      <P>Als Diensteanbieter sind wir gemäß § 7 Abs. 1 TMG für eigene Inhalte auf diesen Seiten nach den allgemeinen Gesetzen verantwortlich. Nach §§ 8 bis 10 TMG sind wir als Diensteanbieter jedoch nicht verpflichtet, übermittelte oder gespeicherte fremde Informationen zu überwachen.</P>
+      <P>Für eigene Inhalte auf diesen Seiten sind wir nach den allgemeinen Gesetzen verantwortlich.</P>
     </LegalPage>
   );
 }
@@ -5034,7 +4211,7 @@ function Impressum({ onBack }) {
 function Datenschutz({ onBack }) {
   return (
     <LegalPage title="Datenschutzerklärung" onBack={onBack}>
-      <P>Der Schutz Ihrer persönlichen Daten ist uns ein besonderes Anliegen. Wir verarbeiten Ihre Daten daher ausschließlich auf Grundlage der gesetzlichen Bestimmungen (DSGVO, TKG 2003).</P>
+      <P>Der Schutz Ihrer persönlichen Daten ist uns ein besonderes Anliegen. Wir verarbeiten Ihre Daten daher ausschließlich auf Grundlage der gesetzlichen Bestimmungen (DSGVO, BDSG, TDDDG).</P>
 
       <H>1. Verantwortlicher</H>
       <P>invoiq UG (haftungsbeschränkt) (i.G.), Manfred Bell, Musterstraße 1, 01234 Dresden<br/>
@@ -5042,40 +4219,44 @@ function Datenschutz({ onBack }) {
 
       <H>2. Verarbeitete Daten & Zwecke</H>
       <P><strong>Kontodaten:</strong> Name, E-Mail-Adresse, Unternehmensname, USt-IdNr. — zur Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO)</P>
-      <P><strong>Rechnungsdaten:</strong> Alle in der Plattform verarbeiteten Rechnungsdaten gehören Ihnen. Wir verarbeiten sie ausschließlich zur Erbringung unserer Dienstleistung. Keine Weitergabe an Dritte ohne Ihre Einwilligung.</P>
+      <P><strong>Rechnungsdaten:</strong> Alle in der Plattform verarbeiteten Rechnungsdaten gehören Ihnen. Wir verarbeiten sie ausschließlich zur Erbringung unserer Dienstleistung. Weitergabe nur an die unter 5. genannten Auftragsverarbeiter und an die Empfänger, denen Sie Rechnungen senden.</P>
       <P><strong>Nutzungsdaten:</strong> Server-Logs (IP-Adresse, Browser, Zeitstempel) für technischen Betrieb — Löschung nach 7 Tagen.</P>
       <P><strong>Zahlungsdaten:</strong> Werden ausschließlich durch Stripe verarbeitet. invoiq speichert keine Kreditkartendaten.</P>
 
-      <H>3. Dokumenten-Scanner (KI-Verarbeitung)</H>
+      <H>3. KI-Verarbeitung (Scanner, Eingang, KI-Berater)</H>
       <P>Wenn Sie den Dokumenten-Scanner nutzen, wird Ihr Dokument einmalig zur Textextraktion an die Anthropic API (USA) übermittelt. Dabei gilt:</P>
       <Li items={[
         'Das Dokument wird nicht dauerhaft bei Anthropic gespeichert',
         'Die Verarbeitung erfolgt auf Basis EU-Standardvertragsklauseln (Art. 46 DSGVO)',
-        'Ihre explizite Einwilligung wird vor jeder Übermittlung eingeholt (Art. 6 Abs. 1 lit. a DSGVO)',
+        'Beim Dokumenten-Scanner wird Ihre Einwilligung vor jeder Übermittlung eingeholt (Art. 6 Abs. 1 lit. a DSGVO)',
         'Einwilligung kann jederzeit widerrufen werden',
       ]}/>
+      <P>Gehen an Ihre Empfangsadresse Rechnungen als PDF ohne strukturierte Daten ein, wird der Anhang automatisch zur Texterkennung an die Anthropic API übermittelt. Eine Einzelabfrage findet dabei nicht statt. Fragen, die Sie dem KI-Berater stellen, werden ebenfalls dort verarbeitet. Geben Sie im Chat keine personenbezogenen Daten ein, die für die Antwort nicht nötig sind.</P>
 
-      <H>4. GoBD-Archivierung</H>
-      <P>Archivierte Rechnungen werden gemäß §147 AO 10 Jahre aufbewahrt. Die Speicherung erfolgt in AWS Frankfurt (EU-Central-1), verschlüsselt gespeichert und per SHA-256-Hash gegen Veränderung gesichert. Eine vorzeitige Löschung ist aus rechtlichen Gründen nicht möglich.</P>
+      <H>4. Archivierung</H>
+      <P>Rechnungen, die Sie archivieren, bewahren wir 10 Jahre auf (gesetzliche Frist nach § 147 AO: 8 Jahre für Buchungsbelege). Die Dateien liegen verschlüsselt bei Amazon Web Services. Ein SHA-256-Prüfwert macht nachträgliche Änderungen erkennbar.</P>
 
       <H>5. Auftragsverarbeitung</H>
       <P>Wir nutzen folgende Auftragsverarbeiter mit AVV-Vereinbarungen:</P>
       <Li items={[
         'Railway Technologies Inc. — Server-Hosting (USA, EU-Standardvertragsklauseln)',
         'Supabase Inc. — Datenbankhosting (AWS Frankfurt)',
+        'Amazon Web Services — Speicherung des Archivs',
+        'Vercel Inc. — Auslieferung der Webseite (USA, EU-Standardvertragsklauseln)',
+        'Resend Inc. — Versand und Empfang von E-Mails (USA, EU-Standardvertragsklauseln)',
         'Stripe Inc. — Zahlungsabwicklung (EU-Standardvertragsklauseln)',
-        'Anthropic PBC — KI-Verarbeitung nur bei Scanner-Nutzung (EU-Standardvertragsklauseln)',
+        'Anthropic PBC — KI-Verarbeitung für Scanner, PDF-Eingang und KI-Berater (EU-Standardvertragsklauseln)',
       ]}/>
 
       <H>6. Ihre Rechte</H>
       <P>Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch. Wenden Sie sich an: <a href="mailto:datenschutz@invoiq.de" style={{ color:T.accent }}>datenschutz@invoiq.de</a></P>
       <P>Sie haben zudem das Recht, Beschwerde bei einer Aufsichtsbehörde einzulegen. Zuständig: Sächsischer Datenschutzbeauftragter, <a href="https://www.saechsdsb.de" style={{ color:T.accent }}>www.saechsdsb.de</a></P>
 
-      <H>7. Cookies</H>
-      <P>invoiq.de verwendet ausschließlich technisch notwendige Cookies (Session-Token). Keine Tracking- oder Marketing-Cookies. Keine Cookie-Banner erforderlich.</P>
+      <H>7. Cookies und Browserspeicher</H>
+      <P>invoiq.de speichert Ihre Anmeldung und Anzeigeeinstellungen im lokalen Speicher Ihres Browsers. Das ist für den Betrieb technisch notwendig. Tracking- oder Marketing-Cookies setzen wir nicht ein. Schriften werden von unserem eigenen Server geladen.</P>
 
       <H>8. Datensicherheit</H>
-      <P>Alle Datenübertragungen erfolgen verschlüsselt über TLS 1.3. Zugang zur Plattform ist passwortgeschützt mit bcrypt-Hashing. API-Keys werden nur gehashed gespeichert.</P>
+      <P>Alle Datenübertragungen erfolgen verschlüsselt über TLS 1.3. Zugang zur Plattform ist passwortgeschützt mit bcrypt-Hashing.</P>
     </LegalPage>
   );
 }
@@ -5083,33 +4264,28 @@ function Datenschutz({ onBack }) {
 function AGB({ onBack }) {
   return (
     <LegalPage title="Allgemeine Geschäftsbedingungen" onBack={onBack}>
-      <P><strong>invoiq UG (haftungsbeschränkt) (i.G.)</strong> — Stand: Mai 2025</P>
+      <P><strong>invoiq UG (haftungsbeschränkt) (i.G.)</strong> — Stand: Dezember 2026</P>
 
       <H>§ 1 Geltungsbereich</H>
       <P>Diese AGB gelten für alle Verträge zwischen invoiq UG (haftungsbeschränkt) i.G. (nachfolgend "invoiq") und Unternehmern (§ 14 BGB) über die Nutzung der SaaS-Plattform invoiq.de.</P>
 
       <H>§ 2 Vertragsgegenstand</H>
-      <P>invoiq stellt eine cloudbasierte Software-as-a-Service-Plattform zur Erstellung, Versendung, Validierung und Archivierung von elektronischen Rechnungen gemäß EN 16931 bereit. Der Funktionsumfang richtet sich nach dem gebuchten Tarif.</P>
+      <P>invoiq stellt eine cloudbasierte Software-as-a-Service-Plattform zur Erstellung, Versendung per E-Mail, Prüfung und Archivierung von elektronischen Rechnungen gemäß EN 16931 bereit. Die Tarife unterscheiden sich in der Zahl der Rechnungen pro Monat; das Kanzlei-Portal ist in Plus und Premium enthalten.</P>
 
       <H>§ 3 Vertragsschluss & Tarife</H>
       <P>Der Vertrag kommt durch Registrierung und Buchung eines Tarifs zustande. Verfügbare Tarife:</P>
-      <Li items={[
-        'Free: 0 €/Monat, 10 Dokumente/Monat — kostenlos, keine Kündigung erforderlich',
-        'Basis: 15 €/Monat (12 € bei jährlicher Zahlung), 100 Dokumente/Monat',
-        'Plus: 23 €/Monat (19 € jährlich), 500 Dokumente/Monat',
-        'Premium: 30 €/Monat (25 € jährlich), unbegrenzte Dokumente',
-      ]}/>
-      <P>Überschreitungen werden mit 0,50 € je zusätzlichem Dokument berechnet.</P>
+      <Li items={PLANS.map(p=>`${p.name}: ${eur(p.price_monthly)} pro Monat${p.price_monthly?` (${eur(p.price_yearly)} bei jährlicher Zahlung)`:''}, ${p.docs}`)}/>
+      <P>Gezählt werden ausgehende Rechnungen je Kalendermonat. Ist die Grenze erreicht, können bis zum Monatswechsel oder bis zum Wechsel in einen größeren Tarif keine weiteren Rechnungen erstellt werden. Zusätzliche Kosten entstehen nicht. Der Empfang von Rechnungen ist unbegrenzt.</P>
 
       <H>§ 4 Laufzeit & Kündigung</H>
-      <P>Monatliche Tarife können monatlich, jährliche Tarife zum Ende der Laufzeit gekündigt werden. Kündigung jederzeit im Kundenkonto unter Einstellungen → Abrechnung oder per E-Mail an <a href="mailto:kuendigung@invoiq.de" style={{ color:T.accent }}>kuendigung@invoiq.de</a>.</P>
-      <P>Nach Kündigung bleiben Daten 90 Tage abrufbar, danach werden sie gelöscht (ausgenommen GoBD-archivierte Dokumente, die gesetzlich 10 Jahre aufbewahrt werden müssen).</P>
+      <P>Monatliche Tarife können monatlich, jährliche Tarife zum Ende der Laufzeit gekündigt werden. Kündigung jederzeit im Kundenkonto unter Einstellungen → Tarif & Abrechnung oder per E-Mail an <a href="mailto:kuendigung@invoiq.de" style={{ color:T.accent }}>kuendigung@invoiq.de</a>.</P>
+      <P>Nach Ende eines bezahlten Tarifs läuft das Konto im kostenlosen Tarif Free weiter, die Daten bleiben erhalten. Die Löschung des Kontos können Sie per E-Mail verlangen. Gesetzliche Aufbewahrungspflichten bleiben unberührt.</P>
 
       <H>§ 5 Preise & Zahlung</H>
-      <P>Alle Preise sind Nettopreise zzgl. gesetzlicher Umsatzsteuer. Zahlung erfolgt per Kreditkarte oder SEPA-Lastschrift über Stripe. Rechnungen werden monatlich bzw. jährlich ausgestellt und per E-Mail zugesandt.</P>
+      <P>Alle Preise sind Nettopreise zzgl. gesetzlicher Umsatzsteuer. Zahlung erfolgt über Stripe mit den dort angebotenen Zahlungsarten. Rechnungen werden monatlich bzw. jährlich ausgestellt und per E-Mail zugesandt.</P>
 
-      <H>§ 6 Verfügbarkeit & SLA</H>
-      <P>invoiq strebt eine Verfügbarkeit von 99,5 % pro Monat an (gemessen ohne geplante Wartungsfenster). Kein Anspruch auf bestimmte Verfügbarkeit außer bei Enterprise-Tarif mit gesondertem SLA.</P>
+      <H>§ 6 Verfügbarkeit</H>
+      <P>invoiq strebt eine Verfügbarkeit von 99,5 % pro Monat an (gemessen ohne geplante Wartungsfenster). Ein Anspruch auf eine bestimmte Verfügbarkeit besteht nicht.</P>
 
       <H>§ 7 Pflichten des Kunden</H>
       <Li items={[
@@ -5172,12 +4348,11 @@ function InstallPrompt(){
 
   if(!show)return null;
   return(
-    <div style={{position:'fixed',bottom:16,left:16,right:16,maxWidth:380,margin:'0 auto',zIndex:9999,
+    <div style={{position:'fixed',bottom:'calc(88px + env(safe-area-inset-bottom))',left:16,right:16,maxWidth:380,margin:'0 auto',zIndex:9999,
       background:'#fff',borderRadius:14,boxShadow:'0 20px 48px -12px rgba(10,37,64,.22)',
       border:'1px solid rgba(31,91,245,.2)',padding:'16px 18px',
       display:'flex',alignItems:'center',gap:13,animation:'drawIn .4s cubic-bezier(.16,1,.3,1)'}}>
-      <div style={{width:44,height:44,borderRadius:11,background:T.accent,flexShrink:0,
-        display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontWeight:800,fontSize:19,letterSpacing:'-1px'}}>ia</div>
+      <Wordmark size={30} iconOnly/>
       <div style={{flex:1,minWidth:0}}>
         <div style={{fontWeight:700,fontSize:13.5,color:T.textPrimary}}>invoiq installieren</div>
         <div style={{fontSize:12,color:T.textMuted,lineHeight:1.4}}>
@@ -5192,8 +4367,11 @@ function InstallPrompt(){
   );
 }
 
+// Direktlinks auf Rechtstexte (/agb, /datenschutz, /impressum), u. a. aus Stripe
+const isLegalPath=()=>/^\/(agb|datenschutz|impressum)\/?$/.test(window.location.pathname);
+
 export default function App(){
-  const[screen,setScreen]=useState(()=>{const p=window.location.pathname;if(p.startsWith('/reset-password'))return'reset';if(p==='/register'||p.startsWith('/register'))return'auth';if(api._token)return'loading';return'landing';}); // loading|landing|auth|reset|app|admin|onboarding|impressum|datenschutz|agb
+  const[screen,setScreen]=useState(()=>{const p=window.location.pathname;if(p.startsWith('/reset-password'))return'reset';if(p==='/register'||p.startsWith('/register'))return'auth';if(isLegalPath())return p.slice(1).replace(/\/$/,'');if(api._token)return'loading';return'landing';}); // loading|landing|auth|reset|app|admin|onboarding|impressum|datenschutz|agb
 const[mode,setMode]=useState(()=>{const p=window.location.pathname;return(p==='/register'||p.startsWith('/register'))?'register':'login';});
   const[nav,setNav]=useState("dashboard");
   const[subNav,setSubNav]=useState(null);
@@ -5206,14 +4384,33 @@ const[mode,setMode]=useState(()=>{const p=window.location.pathname;return(p==='/
   const notify=(msg,type="info")=>setToast({msg,type});
   const onNav=(page,sub=null)=>{setNav(page);setSubNav(sub);window.scrollTo(0,0);};
 
+  const refreshOrg=()=>api.me().then(d=>{setUser(d.user);setOrg(d.org);return d.org;}).catch(()=>{});
+
+  // Rückkehr von Stripe: ?checkout=success&session_id=… | ?checkout=cancelled | ?open=billing
+  const handleReturn=async()=>{
+    const q=new URLSearchParams(window.location.search);
+    const checkout=q.get('checkout');
+    if(!checkout&&q.get('open')!=='billing')return;
+    window.history.replaceState(null,'',window.location.pathname);
+    if(checkout==='success'){
+      try{
+        const d=await api.confirmCheckout(q.get('session_id'));
+        if(d.active)notify(`Tarif ${d.plan_name} ist freigeschaltet. Vielen Dank.`,'success');
+        else notify('Die Zahlung wird noch verarbeitet. Der Tarif wird automatisch freigeschaltet.','info');
+      }catch(e){notify(e.message||'Die Buchung konnte noch nicht bestätigt werden.','error');}
+      await refreshOrg();
+    }else if(checkout==='cancelled')notify('Buchung abgebrochen. Es wurde nichts berechnet.','info');
+    setNav('settings-billing');
+  };
+
   useEffect(()=>{
     const token=typeof localStorage!=="undefined"&&localStorage.getItem("invoiq_token");
-    if(token){api.setToken(token);api.me().then(d=>{setUser(d.user);setOrg(d.org);setScreen("app");}).catch((e)=>{
+    if(token){api.setToken(token);api.me().then(d=>{setUser(d.user);setOrg(d.org);if(!isLegalPath())setScreen("app");handleReturn();}).catch((e)=>{
       // Nur bei abgelaufener/ungültiger Sitzung (401/403) abmelden. Bei fehlender
       // Verbindung (z. B. offline gestartete PWA) bleibt das Token erhalten.
       if(e&&(e.status===401||e.status===403)){if(typeof localStorage!=="undefined")localStorage.removeItem("invoiq_token");api.setToken(null);}
       else notify("Keine Verbindung zum Server – bitte Internetverbindung prüfen","error");
-      setScreen("landing");});}
+      if(!isLegalPath())setScreen("landing");});}
     else if(screen==="loading"){setScreen("landing");}
   },[]);
 
@@ -5223,7 +4420,7 @@ const[mode,setMode]=useState(()=>{const p=window.location.pathname;return(p==='/
       const fn=mode==="login"?api.login:api.register;const d=await fn(form);
       api.setToken(d.access_token);setUser(d.user);setOrg(d.org);
       const isNew=!d.org?.onboarding_completed&&typeof localStorage!=="undefined"&&!localStorage.getItem("invoiq_onboarding_done");
-      if(isNew&&mode==="register"){setScreen("onboarding");}else{setScreen("app");setNav("dashboard");}
+      if(isNew&&mode==="register"){setScreen("onboarding");}else{setScreen("app");setNav(planChoice.get()?"settings-billing":"dashboard");}
       notify(`Willkommen${d.user.full_name?`, ${d.user.full_name.split(" ")[0]}`:""}!`,"success");
     }catch(e){
       // Kein Fake-Fallback: ein fehlgeschlagener Login darf niemals eine
@@ -5240,7 +4437,7 @@ const[mode,setMode]=useState(()=>{const p=window.location.pathname;return(p==='/
   const hasKanzlei=["business","pro","enterprise"].includes((org?.plan||"").toLowerCase());
 
   return(<>
-    <style>{CSS}</style>
+    <style>{CSS}{GESTURE_CSS}</style>
     {toast&&<Toast {...toast} onClose={()=>setToast(null)}/>}
     {screen==="loading"&&(
       <div style={{display:'flex',alignItems:'center',justifyContent:'center',height:'100vh',background:T.bgSubtle}}>
@@ -5250,13 +4447,13 @@ const[mode,setMode]=useState(()=>{const p=window.location.pathname;return(p==='/
         </div>
       </div>
     )}
-    {screen==="landing"&&<Landing onEnter={(plan)=>{if(plan==='login'){setMode('login');setScreen('auth');return;}if(plan)localStorage.setItem('invoiq_selected_plan',plan);if(api._token){setScreen("app");}else{setMode("register");setScreen("auth");}}} onLegal={(s)=>{setScreen(s);window.scrollTo(0,0);}}/>}
+    {screen==="landing"&&<Landing onEnter={(plan,billing)=>{if(plan==='login'){setMode('login');setScreen('auth');return;}if(plan)planChoice.set(plan,billing);if(api._token){setScreen("app");if(planChoice.get())setNav('settings-billing');}else{setMode("register");setScreen("auth");}}} onLegal={(s)=>{setScreen(s);window.scrollTo(0,0);}}/>}
     {screen==="impressum"&&<Impressum onBack={()=>setScreen("landing")}/>}
     {screen==="datenschutz"&&<Datenschutz onBack={()=>setScreen("landing")}/>}
     {screen==="agb"&&<AGB onBack={()=>setScreen("landing")}/>}
     {screen==="auth"&&<Auth mode={mode} onSwitch={()=>setMode(m=>m==="login"?"register":"login")} onSuccess={handleAuth} loading={loading} notify={notify}/>}
     {screen==="reset"&&<ResetPassword notify={notify} onDone={()=>{window.history.replaceState(null,'','/');setMode('login');setScreen('auth');}}/>}
-    {screen==="onboarding"&&<OnboardingWizard user={user} onComplete={data=>{if(typeof localStorage!=="undefined")localStorage.setItem("invoiq_onboarding_done","true");if(data.org_name&&org)setOrg(p=>({...p,name:data.org_name}));setScreen("app");setNav("dashboard");notify("Setup abgeschlossen — willkommen bei invoiq! 🎉","success");}}/>}
+    {screen==="onboarding"&&<OnboardingWizard user={user} org={org} onComplete={data=>{if(typeof localStorage!=="undefined")localStorage.setItem("invoiq_onboarding_done","true");refreshOrg();setScreen("app");setNav(data.open_billing||planChoice.get()?"settings-billing":"dashboard");notify("Einrichtung abgeschlossen. Willkommen bei invoiq.","success");}}/>}
     {screen==="app"&&<AppShell user={user} org={org} nav={nav} setNav={setNav} onNewInvoice={()=>onNav("invoices","create")} onLogout={handleLogout} onSearch={(q)=>{setGlobalSearch(q);setNav("invoices");window.scrollTo(0,0);}} onAdmin={()=>{setAdminNav("overview");setScreen("admin");}}>
       {nav==="dashboard"&&<Dashboard user={user} org={org} notify={notify} onNav={onNav}/>}
       {nav==="invoices"&&<Invoices notify={notify} initialView={subNav} onNavDone={()=>setSubNav(null)} searchQuery={globalSearch} onClearSearch={()=>setGlobalSearch(null)}/>}
@@ -5275,15 +4472,16 @@ const[mode,setMode]=useState(()=>{const p=window.location.pathname;return(p==='/
                   <div style={{width:64,height:64,borderRadius:16,background:T.accentLight,display:'flex',alignItems:'center',justifyContent:'center',fontSize:28}}>🔒</div>
                   <div style={{fontSize:20,fontWeight:700,color:T.textPrimary,letterSpacing:'-.02em'}}>Kanzlei-Portal</div>
                   <div style={{fontSize:14,color:T.textMuted,maxWidth:380,lineHeight:1.6}}>
-                    Das Kanzlei-Portal ist ab dem Business-Plan verfügbar. Verwalte alle Mandanten zentral und exportiere DATEV mit einem Klick.
+                    Das Kanzlei-Portal ist ab dem Tarif Plus verfügbar. Verwalte alle Mandanten zentral und exportiere DATEV mit einem Klick.
                   </div>
-                  <button className="btn btn-primary" onClick={()=>setNav('settings')} style={{marginTop:8}}>Plan upgraden →</button>
+                  <button className="btn btn-primary" onClick={()=>setNav('settings-billing')} style={{marginTop:8}}>Tarif wählen →</button>
                 </div>
           )}
       {nav==="archive"&&<ArchiveScreen notify={notify}/>}
       {nav==="webhooks"&&<Placeholder title="Webhooks" sub="invoice.created · invoice.sent · invoice.delivered" icon="⚡"/>}
-      {nav==="settings"&&<SettingsScreen user={user} org={org} notify={notify}/>}
-      {nav==="settings-team"&&<SettingsScreen user={user} org={org} notify={notify} initialTab="team"/>}
+      {nav==="settings"&&<SettingsScreen user={user} org={org} notify={notify} onOrgChange={refreshOrg}/>}
+      {nav==="settings-billing"&&<SettingsScreen user={user} org={org} notify={notify} onOrgChange={refreshOrg} initialTab="billing"/>}
+      {nav==="settings-team"&&<SettingsScreen user={user} org={org} notify={notify} onOrgChange={refreshOrg} initialTab="team"/>}
     </AppShell>}
     {screen==="admin"&&<AdminShell user={user} org={org} nav={adminNav} setNav={setAdminNav} onBack={()=>setScreen("app")}>
       {adminNav==="overview"&&<AdminOverview notify={notify} isSuper={isSuper}/>}

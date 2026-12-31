@@ -10,9 +10,9 @@
 // Border-Variante; Verläufe nur auf dunklen Flächen.
 //
 // ── TYPOGRAFIE ────────────────────────────────────────────────
-// Newsreader (Serif) für Display-Überschriften, Geist für UI,
-// Geist Mono für Belegnummern/Adressen. Beträge: tabular-nums.
-// Skala: Display 36–40/400, Kennzahl 30/600, Titel 15/600,
+// Inter für alles, JetBrains Mono für Belegnummern/Adressen. Beide liegen im
+// eigenen Build (fonts.css). Beträge: tabular-nums.
+// Skala: Display 32–64/680, Kennzahl 30/650, Titel 15/600,
 // Body 13.5–14, Caption 12–12.5.
 //
 // ── SPACING ───────────────────────────────────────────────────
@@ -85,19 +85,17 @@ export const T = {
   ring:    "0 0 0 3px rgba(31,91,245,.16)",
 };
 
-// Schriften — Newsreader (Display) + Geist (UI) + Geist Mono (Belege)
+// Schriften — Inter (Display + UI) + JetBrains Mono (Belege)
 export const F={
-  display:"'Newsreader',Georgia,'Times New Roman',serif",
-  ui:     "'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",
-  mono:   "'Geist Mono',ui-monospace,SFMono-Regular,monospace",
+  display:"'Inter Variable',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",
+  ui:     "'Inter Variable',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",
+  mono:   "'JetBrains Mono Variable',ui-monospace,SFMono-Regular,monospace",
 };
 
 export const CSS=`
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap');
-
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;-webkit-text-size-adjust:100%;}
-body{font-family:${F.ui};background:${T.bgSubtle};color:${T.textPrimary};font-size:14px;line-height:1.5;letter-spacing:-.006em;font-variant-numeric:tabular-nums;font-feature-settings:'ss01','cv11';}
+body{font-family:${F.ui};background:${T.bgSubtle};color:${T.textPrimary};font-size:14px;line-height:1.5;letter-spacing:-.006em;font-feature-settings:'cv11','ss03';}
 h1,h2,h3{text-wrap:balance;}
 p{text-wrap:pretty;}
 ::selection{background:${T.accentPale};color:${T.textPrimary};}
@@ -162,8 +160,8 @@ button:focus-visible,a:focus-visible,[role="button"]:focus-visible,summary:focus
 .menu-item:hover{background:${T.bgSubtle};color:${T.textPrimary};}
 
 /* ── Typografie-Utilities ── */
-.display{font-family:${F.display};font-weight:400;letter-spacing:-.022em;line-height:1.04;color:${T.textPrimary};}
-.h1{font-family:${F.display};font-size:34px;font-weight:400;color:${T.textPrimary};letter-spacing:-.022em;line-height:1.1;}
+.display{font-family:${F.display};font-weight:680;letter-spacing:-.038em;line-height:1.06;color:${T.textPrimary};}
+.h1{font-family:${F.display};font-size:30px;font-weight:680;color:${T.textPrimary};letter-spacing:-.032em;line-height:1.15;}
 .h2{font-family:${F.ui};font-size:15px;font-weight:600;color:${T.textPrimary};letter-spacing:-.012em;}
 .section-label{font-size:11px;font-weight:600;color:${T.textMuted};letter-spacing:.07em;text-transform:uppercase;}
 .caption{font-size:12.5px;color:${T.textMuted};}
@@ -522,6 +520,19 @@ input[type="color"]{cursor:pointer;}
 
 /* Formular-Raster (Rechnung, Einstellungen) */
 .li-row{display:grid;grid-template-columns:3fr 70px 130px 80px 32px;gap:7px;}
+.bill-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;}
+.bill-toggle{display:inline-flex;background:${T.bgMuted};border-radius:10px;padding:4px;}
+.bill-toggle button{border:none;background:transparent;border-radius:7px;padding:8px 16px;font:600 13px ${F.ui};color:${T.textSecondary};cursor:pointer;}
+.bill-toggle button[aria-pressed=true]{background:${T.bg};color:${T.textPrimary};box-shadow:${T.shadow1};}
+.bill-plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;}
+@media(max-width:1500px){.bill-plans{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:640px){.bill-plans{grid-template-columns:minmax(0,1fr);}}
+.bill-plan{display:flex;flex-direction:column;border:1px solid ${T.bgBorder};border-radius:14px;padding:18px;background:${T.bg};}
+.bill-plan.is-current{background:${T.bgSubtle};}
+.bill-plan.is-chosen{border-color:${T.accent};box-shadow:0 0 0 1px ${T.accent};}
+.bill-plan ul{list-style:none;margin:14px 0 18px;padding:14px 0 0;border-top:1px solid ${T.bgBorder};display:flex;flex-direction:column;gap:8px;flex:1;}
+.bill-plan li{display:flex;gap:8px;font-size:13px;line-height:1.45;color:${T.textSecondary};}
+.bill-plan .btn{width:100%;justify-content:center;white-space:normal;}
 .settings-layout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;align-items:start;}
 .settings-tabs{position:sticky;top:88px;}
 @media(max-width:900px){
@@ -545,7 +556,7 @@ input[type="color"]{cursor:pointer;}
   main [style*="grid-template-columns: 120px 1fr 120px"],
   main [style*="grid-template-columns: 100px 1fr 90px"]{grid-template-columns:minmax(0,1fr)!important;}
   main .card{border-radius:12px;}
-  .h1{font-size:28px;}
+  .h1{font-size:26px;}
 }
 
 /* Liste + Detailspalte (Ausgang) */
@@ -643,6 +654,19 @@ input[type="color"]{cursor:pointer;}
 }
 
 /* Bewegung reduzieren: alles sofort, nichts schwebt */
+/* Wischen nach rechts wechselt den Bereich, statt im Browser zurückzugehen */
+html:has(.bottom-nav),body:has(.bottom-nav){overscroll-behavior-x:none;}
+.bottom-nav{display:none;}
+@media(max-width:768px){
+  .bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:900;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:#fff;border-top:1px solid ${T.border};padding:6px 6px calc(6px + env(safe-area-inset-bottom));}
+  .bottom-nav button{border:none;background:none;min-height:52px;border-radius:14px;color:${T.textMuted};font:550 11.5px ${F.ui};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;}
+  .bottom-nav button>svg{width:20px;height:20px;}
+  .bottom-nav [aria-current=page]{color:${T.accentPress};background:${T.accentLight};}
+  .bottom-nav .bn-new{background:${T.accent};color:#fff;width:52px;border-radius:17px;margin:0 auto;}
+  .bottom-nav button:focus-visible{outline:2px solid ${T.accent};outline-offset:1px;}
+  .toast{bottom:calc(80px + env(safe-area-inset-bottom));}
+  main{padding-bottom:calc(104px + env(safe-area-inset-bottom))!important;}
+}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important;}
   .reveal{opacity:1;transform:none;}

@@ -29,7 +29,11 @@ const API = `/v1`;  // Changed from /api/v1 — Railway blocks /api/* prefix
 // ── BUILD SERVER ──────────────────────────────────────────────
 export async function buildServer() {
   const fastify = Fastify({
-    logger: (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') ? { transport: { target: 'pino-pretty', options: { colorize: true } } } : false,
+    // Production: Warnungen/Fehler als JSON — ohne sie blieben fehlgeschlagene
+    // Zahlungen und Webhooks unsichtbar.
+    logger: process.env.NODE_ENV === 'test' ? false
+      : process.env.NODE_ENV === 'production' ? { level: 'warn' }
+      : { transport: { target: 'pino-pretty', options: { colorize: true } } },
     ajv: { customOptions: { strict: 'log', keywords: ['kind', 'modifier'] } },
     trustProxy: true,  // Required for Railway reverse proxy
     ignoreTrailingSlash: true,  // /inbound und /inbound/ identisch behandeln

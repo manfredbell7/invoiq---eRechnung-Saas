@@ -1,30 +1,23 @@
-// routes/payments/index.js — Stripe Integration
-// Checkout Sessions, Webhooks, Customer Portal
+// routes/payments/index.js — Tarife, Checkout, Tarifwechsel, Portal, Webhook
 //
 // Sicherheitsmodell:
-// - /payments/checkout und /payments/portal laufen hinter echter JWT-Auth
-//   (authMiddleware) — vorher wurde nur geprüft, ob der Header mit "Bearer "
-//   beginnt, d.h. jeder konnte Checkout-Sessions erzeugen.
+// - Alles außer /payments/plans und /payments/webhook läuft hinter JWT-Auth;
+//   buchen, wechseln und verwalten dürfen nur Owner/Admin.
 // - /payments/webhook verifiziert die Stripe-Signatur über den ROHEN Body.
 //   Fastify parst JSON standardmäßig, daher registriert dieses Plugin einen
-//   eigenen Content-Type-Parser (encapsulated, gilt nur für /payments/*),
-//   der den Buffer aufhebt und zusätzlich JSON parst.
-// - Plan-Updates laufen über org_id aus der Session-Metadata (nicht über
-//   stripe_customer_id, das bei Erst-Checkout noch gar nicht gesetzt ist).
+//   eigenen Content-Type-Parser (encapsulated, gilt nur für /payments/*).
+// - Der Tarif wird immer aus dem aktuellen Abo bei Stripe abgeleitet, nie aus
+//   Angaben des Clients. Webhook und /payments/confirm nutzen denselben Weg,
+//   doppelte oder vertauschte Ereignisse sind deshalb unschädlich.
 
-import { authMiddleware } from '../../middleware/auth.js';
+import { authMiddleware, requireRole } from '../../middleware/auth.js';
 import { supabase } from '../../config/database.js';
 import { db } from '../../config/db.js';
+import { PLANS, PLAN_KEYS, PAID_PLANS, BILLING_INTERVALS, TRIAL_DAYS } from '../../lib/plans.js';
+import { getStripe, resolvePriceId, planFromSubscription, isActiveSubscription, orgPatchForSubscription, createPortalSession } from '../../lib/billing.js';
 
-// Preismodell nach Informer-Vorbild: gratis starten, ehrliche Pakete bis 30 €.
-// Die internen Plan-Keys (starter/business/enterprise) bleiben stabil, weil
-// Stripe-Price-IDs, DB-Werte und Checkout daran hängen — nur Name/Preis ändern sich.
-export const PLANS = {
-  free:       { docs_limit: 10,    name: 'Free'    },
-  starter:    { docs_limit: 100,   name: 'Basis'   },
-  business:   { docs_limit: 500,   name: 'Plus'    },
-  enterprise: { docs_limit: 99999, name: 'Premium' },
-};
+const frontendUrl = () => (process.env.FRONTEND_URL || 'https://invoiq.de').replace(/\/+$/, '');
+const billingOwner = [authMiddleware, requireRole('owner', 'admin', 'super_admin')];
 
 export async function paymentRoutes(fastify) {
 
@@ -39,83 +32,171 @@ export async function paymentRoutes(fastify) {
     }
   });
 
-  // Lazy-load Stripe only if key is set (ESM-compatible)
-  const getStripe = async () => {
-    const key = process.env.STRIPE_SECRET_KEY;
-    if (!key) return null;
-    const { default: Stripe } = await import('stripe');
-    return new Stripe(key, { apiVersion: '2024-06-20' });
+  // Tarif der Organisation an den Stand des Abos angleichen. Wirft bei
+  // DB-Fehlern, damit Stripe den Webhook erneut zustellt.
+  const syncSubscription = async (orgId, sub) => {
+    const { data: org, error } = await supabase.from('organizations')
+      .select('id, plan, stripe_customer_id, stripe_subscription_id').eq('id', orgId).maybeSingle();
+    if (error) throw new Error(`Organisation nicht lesbar: ${error.message}`);
+    if (!org) { fastify.log.error({ orgId, sub: sub.id }, 'Abo ohne passende Organisation'); return null; }
+    const patch = orgPatchForSubscription(org, sub);
+    if (!patch) return null;
+    await db.updateOrg(org.id, patch);
+    if (patch.plan !== org.plan || patch.stripe_subscription_id !== org.stripe_subscription_id) {
+      await db.createAuditLog({ org_id: org.id, action: 'plan_changed', details: { from: org.plan, to: patch.plan, subscription: sub.id, status: sub.status } });
+    }
+    return patch;
   };
 
-  // ── GET /payments/plans — public pricing info ────────────
-  fastify.get('/payments/plans', async (req, reply) => {
-    return reply.send({
-      plans: [
-        { id:'free',       name:'Free',    price_monthly:0,  price_yearly:0,  docs_limit:10,    features:['10 Rechnungen/Monat','E-Rechnungen erstellen (XRechnung, ZUGFeRD)','Eigene Empfangsadresse inklusive','5 Rechnungsdesigns + Logo & Markenfarbe','1 Benutzer'] },
-        { id:'starter',    name:'Basis',   price_monthly:15, price_yearly:12, docs_limit:100,   features:['100 Rechnungen/Monat','E-Mail-Versand direkt aus invoiq','Scan & Import mit KI-Erkennung','GoBD-Archiv 10 Jahre','Pflichtfeld-Automatik (Leitweg-ID, Zahlungsziel)'] },
-        { id:'business',   name:'Plus',    price_monthly:23, price_yearly:19, docs_limit:500,   features:['500 Rechnungen/Monat','DATEV-Export (EXTF-Buchungsstapel)','Integrierte Buchhaltung (SKR03/04, Bilanz & GuV)','KI-Berater mit echten Zahlen','API-Zugang'] },
-        { id:'enterprise', name:'Premium', price_monthly:30, price_yearly:25, docs_limit:99999, features:['Unbegrenzte Rechnungen','Alle Plus-Funktionen','Webhooks & Integrationen','Bevorzugter Support'] },
-      ],
-      overage_price: 0.50,
+  // Laufendes Abo der Organisation. Gleicht den Tarif nebenbei ab, falls ein
+  // Webhook verloren ging (z. B. nach einer Kündigung).
+  const currentSubscription = async (stripe, org) => {
+    if (!org.stripe_subscription_id) return null;
+    let sub;
+    try {
+      sub = await stripe.subscriptions.retrieve(org.stripe_subscription_id);
+    } catch (err) {
+      if (err.code === 'resource_missing') return null;
+      throw err;
+    }
+    Object.assign(org, await syncSubscription(org.id, sub));
+    return isActiveSubscription(sub) ? sub : null;
+  };
+
+  const subscriptionView = (sub) => sub && {
+    plan: planFromSubscription(sub),
+    billing: sub.items?.data?.[0]?.price?.recurring?.interval === 'year' ? 'yearly' : 'monthly',
+    status: sub.status,
+    trial_end: sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null,
+    current_period_end: sub.current_period_end ? new Date(sub.current_period_end * 1000).toISOString() : null,
+    cancel_at_period_end: !!sub.cancel_at_period_end,
+  };
+
+  // ── GET /payments/plans — öffentliche Tarifübersicht ─────
+  fastify.get('/payments/plans', async () => ({
+    plans: PLAN_KEYS.map(id => ({ id, ...PLANS[id] })),
+    trial_days: TRIAL_DAYS,
+    overage_price: 0.50,
+  }));
+
+  // ── GET /payments/subscription — aktuelles Abo ───────────
+  fastify.get('/payments/subscription', { preHandler: authMiddleware }, async (req, reply) => {
+    const { org } = req;
+    const view = (extra) => ({
+      plan: PLANS[org.plan] ? org.plan : 'free',
+      can_manage: ['owner', 'admin', 'super_admin'].includes(req.user?.role),
+      has_customer: !!org.stripe_customer_id,
+      trial_available: !org.stripe_customer_id,
+      ...extra,
     });
+    const stripe = await getStripe();
+    if (!stripe) return view({ payments_available: false, subscription: null });
+    try {
+      const sub = await currentSubscription(stripe, org);
+      return view({ payments_available: true, subscription: subscriptionView(sub) });
+    } catch (err) {
+      fastify.log.error(err, 'Stripe-Abo nicht abrufbar');
+      return reply.code(502).send({ error: 'Abo-Daten sind gerade nicht abrufbar. Bitte später erneut versuchen.' });
+    }
   });
 
-  // ── POST /payments/checkout — create Stripe session ────────
-  fastify.post('/payments/checkout', { preHandler: authMiddleware }, async (req, reply) => {
-    const { plan, billing = 'monthly' } = req.body || {};
+  // ── POST /payments/checkout — buchen oder Tarif wechseln ──
+  // Ohne Abo: Stripe-Checkout. Mit laufendem Abo entsteht KEIN zweites Abo —
+  // der Wechsel braucht confirm_change:true und ändert das bestehende.
+  fastify.post('/payments/checkout', { preHandler: billingOwner }, async (req, reply) => {
+    const { plan, billing = 'monthly', confirm_change = false } = req.body || {};
 
-    if (!plan || !PLANS[plan]) {
-      return reply.code(400).send({ error: 'Ungültiger Plan' });
-    }
-    if (plan === 'free') {
-      return reply.code(400).send({ error: 'Free Plan benötigt kein Checkout' });
-    }
+    if (!PLAN_KEYS.includes(plan)) return reply.code(400).send({ error: 'Ungültiger Tarif' });
+    if (!Object.hasOwn(BILLING_INTERVALS, billing)) return reply.code(400).send({ error: 'Ungültiger Abrechnungszeitraum' });
+    if (!PAID_PLANS.includes(plan)) return reply.code(400).send({ error: 'Der Free-Tarif braucht keine Buchung. Ein laufendes Abo kündigen Sie im Kundenportal.' });
 
     const stripe = await getStripe();
     if (!stripe) {
-      return reply.code(503).send({
-        error: 'Zahlungen sind derzeit nicht verfügbar. Bitte kontaktieren Sie den Support.',
-      });
-    }
-
-    const priceId = billing === 'yearly'
-      ? process.env[`STRIPE_PRICE_${plan.toUpperCase()}_YEARLY`]
-      : process.env[`STRIPE_PRICE_${plan.toUpperCase()}`];
-
-    if (!priceId) {
-      return reply.code(503).send({ error: `Der Plan "${PLANS[plan].name}" (${billing}) ist derzeit nicht buchbar.` });
+      return reply.code(503).send({ error: 'Zahlungen sind derzeit nicht verfügbar. Bitte kontaktieren Sie den Support.' });
     }
 
     try {
+      const metadata = { org_id: req.org.id, plan, billing };
+      const sub = await currentSubscription(stripe, req.org);
+      const price = await resolvePriceId(stripe, plan, billing, fastify.log);
+
+      if (sub) {
+        const item = sub.items.data[0];
+        if (item.price.id === price) {
+          return reply.code(409).send({ code: 'ALREADY_ACTIVE', error: `Der Tarif ${PLANS[plan].name} ist bereits aktiv.` });
+        }
+        if (confirm_change !== true) {
+          return reply.code(409).send({ code: 'CHANGE_CONFIRMATION_REQUIRED', error: `Bitte bestätigen Sie den Wechsel zu ${PLANS[plan].name}.`, subscription: subscriptionView(sub) });
+        }
+        const updated = await stripe.subscriptions.update(sub.id, {
+          items: [{ id: item.id, price }],
+          proration_behavior: 'create_prorations',
+          payment_behavior: 'error_if_incomplete',
+          metadata,
+        });
+        await syncSubscription(req.org.id, updated);
+        return { changed: true, subscription: subscriptionView(updated) };
+      }
+
+      const customer = req.org.stripe_customer_id;
       const session = await stripe.checkout.sessions.create({
         mode: 'subscription',
         payment_method_types: ['card', 'sepa_debit'],
         locale: 'de',
-        line_items: [{ price: priceId, quantity: 1 }],
-          success_url: `${process.env.FRONTEND_URL || 'https://invoiq.de'}?checkout=success&plan=${plan}`,
-          cancel_url: `${process.env.FRONTEND_URL || 'https://invoiq.de'}?checkout=cancelled`,
+        line_items: [{ price, quantity: 1 }],
+        success_url: `${frontendUrl()}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${frontendUrl()}/?checkout=cancelled`,
         client_reference_id: req.org.id,
-        customer: req.org.stripe_customer_id || undefined,
-        customer_email: req.org.stripe_customer_id ? undefined : req.user?.email,
-        metadata: { org_id: req.org.id, plan, billing },
+        // Bestandskunden: Name/Adresse aus dem Checkout übernehmen — verlangt
+        // Stripe für automatic_tax und tax_id_collection.
+        ...(customer
+          ? { customer, customer_update: { name: 'auto', address: 'auto' } }
+          : { customer_email: req.user.email }),
+        metadata,
         subscription_data: {
-          metadata: { org_id: req.org.id, plan, billing },
-          trial_period_days: 14,
+          metadata,
+          // Testphase nur einmal, nicht bei jeder Neubuchung
+          ...(customer ? {} : { trial_period_days: TRIAL_DAYS }),
         },
         allow_promotion_codes: true,
         billing_address_collection: 'required',
         tax_id_collection: { enabled: true },
         automatic_tax: { enabled: true },
       });
-      return reply.send({ checkout_url: session.url, session_id: session.id });
+      return { checkout_url: session.url, session_id: session.id };
     } catch (err) {
       fastify.log.error(err, 'Stripe checkout error');
-      return reply.code(502).send({ error: 'Checkout konnte nicht erstellt werden. Bitte später erneut versuchen.' });
+      if (err.type === 'StripeCardError') {
+        return reply.code(402).send({ error: 'Die Zahlung wurde abgelehnt. Bitte hinterlegen Sie im Kundenportal eine andere Zahlungsart.' });
+      }
+      return reply.code(502).send({ error: 'Der Bezahlvorgang konnte nicht gestartet werden. Bitte später erneut versuchen.' });
     }
   });
 
-  // ── POST /payments/portal — customer billing portal ────────
-  fastify.post('/payments/portal', { preHandler: authMiddleware }, async (req, reply) => {
+  // ── POST /payments/confirm — Rückkehr aus dem Checkout ───
+  // Schaltet den Tarif sofort frei, auch wenn der Webhook sich verspätet.
+  fastify.post('/payments/confirm', { preHandler: authMiddleware }, async (req, reply) => {
+    const sessionId = String(req.body?.session_id || '');
+    if (!/^cs_[A-Za-z0-9_]+$/.test(sessionId)) return reply.code(400).send({ error: 'Ungültige Checkout-Sitzung' });
+    const stripe = await getStripe();
+    if (!stripe) return reply.code(503).send({ error: 'Zahlungen sind derzeit nicht verfügbar.' });
+    try {
+      const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['subscription'] });
+      if (session.metadata?.org_id !== req.org.id) return reply.code(404).send({ error: 'Checkout-Sitzung nicht gefunden' });
+      if (session.status !== 'complete' || !isActiveSubscription(session.subscription)) {
+        return { active: false, plan: req.org.plan };
+      }
+      const patch = await syncSubscription(req.org.id, session.subscription);
+      return { active: !!patch, plan: patch?.plan || req.org.plan, plan_name: PLANS[patch?.plan]?.name, subscription: subscriptionView(session.subscription) };
+    } catch (err) {
+      if (err.code === 'resource_missing') return reply.code(404).send({ error: 'Checkout-Sitzung nicht gefunden' });
+      fastify.log.error(err, 'Checkout-Bestätigung fehlgeschlagen');
+      return reply.code(502).send({ error: 'Die Buchung konnte noch nicht bestätigt werden. Der Tarif wird in Kürze automatisch freigeschaltet.' });
+    }
+  });
+
+  // ── POST /payments/portal — Rechnungen, Zahlungsart, Kündigung ──
+  fastify.post('/payments/portal', { preHandler: billingOwner }, async (req, reply) => {
     const stripe = await getStripe();
     if (!stripe) {
       return reply.code(503).send({ error: 'Abrechnungsportal derzeit nicht verfügbar.' });
@@ -124,21 +205,18 @@ export async function paymentRoutes(fastify) {
     // Stripe-Portale öffnen. Immer aus der eigenen Org lesen.
     const customerId = req.org.stripe_customer_id;
     if (!customerId) {
-      return reply.code(400).send({ error: 'Kein aktives Abonnement gefunden. Bitte zuerst einen Plan buchen.' });
+      return reply.code(400).send({ error: 'Noch kein Abonnement vorhanden. Bitte zuerst einen Tarif buchen.' });
     }
     try {
-      const session = await stripe.billingPortal.sessions.create({
-        customer: customerId,
-        return_url: `${process.env.FRONTEND_URL || 'https://invoiq.de'}/settings`,
-      });
-      return reply.send({ portal_url: session.url });
+      const session = await createPortalSession(stripe, customerId, `${frontendUrl()}/?open=billing`);
+      return { portal_url: session.url };
     } catch (err) {
       fastify.log.error(err, 'Stripe portal error');
       return reply.code(502).send({ error: 'Portal konnte nicht geöffnet werden' });
     }
   });
 
-  // ── POST /payments/webhook — Stripe event handler ────────
+  // ── POST /payments/webhook — Stripe-Ereignisse ───────────
   fastify.post('/payments/webhook', async (req, reply) => {
     const stripe = await getStripe();
     const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -147,10 +225,9 @@ export async function paymentRoutes(fastify) {
       return reply.code(503).send({ error: 'Stripe nicht konfiguriert' });
     }
 
-    const sig = req.headers['stripe-signature'];
     let event;
     try {
-      event = stripe.webhooks.constructEvent(req.rawBody, sig, webhookSecret);
+      event = stripe.webhooks.constructEvent(req.rawBody, req.headers['stripe-signature'], webhookSecret);
     } catch (err) {
       fastify.log.error(err, 'Webhook signature failed');
       return reply.code(400).send({ error: 'Webhook signature verification failed' });
@@ -158,63 +235,43 @@ export async function paymentRoutes(fastify) {
 
     fastify.log.info({ type: event.type }, 'Stripe webhook received');
 
-    const applyPlan = async (orgId, plan, patch = {}) => {
-      const docsLimit = PLANS[plan]?.docs_limit ?? PLANS.free.docs_limit;
-      const { error } = await supabase.from('organizations').update({
-        plan,
-        plan_doc_limit: docsLimit,
-        updated_at: new Date().toISOString(),
-        ...patch,
-      }).eq('id', orgId);
-      if (error) fastify.log.error({ orgId, plan, error: error.message }, 'Plan-Update fehlgeschlagen');
-      else await db.createAuditLog({ org_id: orgId, action: 'plan_changed', details: { plan, ...patch } });
-    };
-
     const findOrgByCustomer = async (customerId) => {
-      const { data } = await supabase.from('organizations').select('id').eq('stripe_customer_id', customerId).single();
-      return data?.id || null;
+      const { data, error } = await supabase.from('organizations').select('id').eq('stripe_customer_id', customerId).limit(1);
+      if (error) throw new Error(error.message);
+      return data?.[0]?.id || null;
+    };
+    // Immer den aktuellen Stand holen: Stripe garantiert keine Reihenfolge.
+    const syncById = async (subId, orgIdHint) => {
+      const sub = await stripe.subscriptions.retrieve(subId);
+      const orgId = sub.metadata?.org_id || orgIdHint || await findOrgByCustomer(sub.customer);
+      if (orgId) await syncSubscription(orgId, sub);
+      else fastify.log.error({ subId }, 'Stripe-Abo keiner Organisation zuzuordnen');
     };
 
-    switch (event.type) {
-      case 'checkout.session.completed': {
-        const session = event.data.object;
-        const orgId = session.metadata?.org_id || session.client_reference_id;
-        const plan  = session.metadata?.plan;
-        if (orgId && plan && PLANS[plan]) {
-          await applyPlan(orgId, plan, {
-            stripe_customer_id: session.customer,
-            stripe_subscription_id: session.subscription,
-          });
-        } else {
-          fastify.log.error({ orgId, plan }, 'checkout.session.completed ohne org_id/plan Metadata');
+    const obj = event.data.object;
+    try {
+      switch (event.type) {
+        case 'checkout.session.completed':
+          if (obj.mode === 'subscription' && obj.subscription) {
+            await syncById(obj.subscription, obj.metadata?.org_id || obj.client_reference_id);
+          }
+          break;
+        case 'customer.subscription.created':
+        case 'customer.subscription.updated':
+        case 'customer.subscription.deleted':
+          await syncById(obj.id);
+          break;
+        case 'invoice.payment_failed': {
+          const orgId = await findOrgByCustomer(obj.customer);
+          if (orgId) await db.createAuditLog({ org_id: orgId, action: 'payment_failed', details: { stripe_invoice: obj.id } });
+          fastify.log.warn({ customer: obj.customer }, 'Stripe payment failed');
+          break;
         }
-        break;
       }
-      case 'customer.subscription.updated': {
-        const sub = event.data.object;
-        const orgId = sub.metadata?.org_id || await findOrgByCustomer(sub.customer);
-        if (!orgId) break;
-        const plan = sub.metadata?.plan;
-        if (['active', 'trialing'].includes(sub.status) && plan && PLANS[plan]) {
-          await applyPlan(orgId, plan, { stripe_subscription_id: sub.id });
-        } else if (['canceled', 'unpaid', 'incomplete_expired'].includes(sub.status)) {
-          await applyPlan(orgId, 'free', { stripe_subscription_id: null });
-        }
-        break;
-      }
-      case 'customer.subscription.deleted': {
-        const sub = event.data.object;
-        const orgId = sub.metadata?.org_id || await findOrgByCustomer(sub.customer);
-        if (orgId) await applyPlan(orgId, 'free', { stripe_subscription_id: null });
-        break;
-      }
-      case 'invoice.payment_failed': {
-        const inv = event.data.object;
-        const orgId = await findOrgByCustomer(inv.customer);
-        if (orgId) await db.createAuditLog({ org_id: orgId, action: 'payment_failed', details: { stripe_invoice: inv.id } });
-        fastify.log.warn({ customer: inv.customer }, 'Stripe payment failed');
-        break;
-      }
+    } catch (err) {
+      // 5xx → Stripe stellt das Ereignis erneut zu
+      fastify.log.error(err, 'Stripe-Webhook konnte nicht verarbeitet werden');
+      return reply.code(500).send({ error: 'Verarbeitung fehlgeschlagen' });
     }
 
     return reply.send({ received: true });

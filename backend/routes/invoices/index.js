@@ -30,15 +30,15 @@ export async function invoiceRoutes(fastify) {
 
   // ── GET STATS ────────────────────────────────────────────────
   fastify.get('/stats', { preHandler: authMiddleware }, async (req) => {
-    const stats = await db.getStats(req.org.id);
     const org = req.org;
+    const [stats, used] = await Promise.all([db.getStats(org.id), db.countMonthlyDocs(org.id)]);
     return {
       ...stats,
       plan: {
         name: org.plan,
         limit: org.plan_doc_limit,
-        used: org.plan_doc_used,
-        remaining: Math.max(0, org.plan_doc_limit - org.plan_doc_used),
+        used,
+        remaining: Math.max(0, org.plan_doc_limit - used),
       }
     };
   });
@@ -468,9 +468,14 @@ export async function invoiceRoutes(fastify) {
 
     const validation = validateEN16931({ ...parsed.data, line_items: [] });
 
+    // Skonto, BIC und Verwendungszweck kennt nur inbound_invoices, nicht die
+    // Tabelle invoices. Ungefiltert würde das Speichern mit 500 abbrechen.
+    const { discount_percent, discount_days, seller_bic, payment_reference, ...felder } = parsed.data;
+
     const invoice = await db.createInvoice({
       org_id: req.org.id,
-      ...parsed.data,
+      ...felder,
+      reference: payment_reference || null,
       direction: 'inbound',
       format: parsed.format,
       xml_content,
@@ -618,6 +623,11 @@ function sanitizeInvoice(inv) {
   fastify.post('/:id/send-peppol', { preHandler: authMiddleware }, async (req, reply) => {
     const { peppol_id } = req.body || {};
     if (!peppol_id) return reply.code(400).send({ error: 'Peppol-ID fehlt (Format: 0190:DE123456789)' });
+    // Ohne Zugang zum Peppol-Netz wäre der Versand nur simuliert, die Rechnung
+    // stünde aber als „zugestellt" in der Liste. In Produktion daher ablehnen.
+    if (process.env.NODE_ENV === 'production' && !process.env.PEPPOLSOFT_API_KEY) {
+      return reply.code(503).send({ error: 'Der Peppol-Versand ist noch nicht freigeschaltet. Bitte senden Sie die Rechnung per E-Mail.' });
+    }
 
     const invoice = await db.findInvoiceById(req.params.id, req.org.id);
     if (!invoice) return reply.code(404).send({ error: 'Rechnung nicht gefunden' });

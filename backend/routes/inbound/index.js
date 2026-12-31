@@ -55,7 +55,7 @@ export async function inboundRoutes(fastify) {
       return reply.send({ received: true, processed });
     } catch (err) {
       fastify.log.error(err, 'Inbound email processing failed');
-      return reply.send({ received: true });
+      return reply.code(500).send({ error: 'Verarbeitung fehlgeschlagen' });
     }
   });
 

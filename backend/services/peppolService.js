@@ -83,6 +83,9 @@ export async function lookupReceiver(vatId, country = 'DE') {
 // ── HAUPTFUNKTION: Rechnung über Peppol versenden ─────────────
 export async function sendViaPeppol(invoice, xmlContent, legalEntityId) {
   if (!process.env.STORECOVE_API_KEY) {
+    if (process.env.NODE_ENV === 'production') {
+      throw Object.assign(new Error('Der Peppol-Versand ist noch nicht freigeschaltet.'), { statusCode: 503 });
+    }
     // Sandbox/Demo Modus
     return {
       success: true,

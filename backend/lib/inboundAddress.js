@@ -21,13 +21,24 @@ export const RESERVED_SLUGS = new Set([
 export const INBOUND_DOMAIN = process.env.INBOUND_EMAIL_DOMAIN || 'rechnungen.invoiq.de';
 
 export function slugifyCompanyName(name) {
-  return String(name || '')
+  const slug = String(name || '')
     .toLowerCase()
+    .normalize('NFC')
     .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // é → e, ç → c
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 30)
-    .replace(/-+$/, '') || 'firma';
+    .replace(/^-+|-+$/g, '');
+  return shortenSlug(slug) || 'firma';
+}
+
+// Lokalteile dürfen höchstens 64 Zeichen haben. Lange Firmennamen werden an
+// einer Wortgrenze gekürzt, Platz für das Kollisions-Suffix bleibt frei.
+const MAX_SLUG = 50;
+function shortenSlug(slug) {
+  if (slug.length <= MAX_SLUG) return slug;
+  const cut = slug.slice(0, MAX_SLUG);
+  const wordEnd = slug[MAX_SLUG] === '-' ? MAX_SLUG : cut.lastIndexOf('-');
+  return (wordEnd > 0 ? cut.slice(0, wordEnd) : cut).replace(/-+$/, '');
 }
 
 /**
@@ -55,22 +66,39 @@ export function isUniqueViolation(err) {
 }
 
 /**
- * Stellt sicher, dass eine Organisation eine personalisierte Adresse hat.
- * Bestandskunden ohne inbound_email_slug (z.B. aus der Zeit vor diesem
- * Feature) bekommen beim nächsten Login/Laden lazily eine generiert und
- * persistiert. Mutiert das übergebene org-Objekt und liefert den Slug.
+ * Passt der Slug zum aktuellen Firmennamen? Gültig sind firmenname,
+ * firmenname-2 … firmenname-9 und firmenname-<6 Hex-Zeichen>.
  */
-export async function ensureInboundEmailSlug(org) {
+export function slugMatchesName(slug, orgName) {
+  const base = slugifyCompanyName(orgName);
+  if (!slug) return false;
+  if (slug === base) return !RESERVED_SLUGS.has(base);
+  return slug.startsWith(`${base}-`) && /^(?:[2-9]|[0-9a-f]{6})$/.test(slug.slice(base.length + 1));
+}
+
+/**
+ * Stellt sicher, dass eine Organisation eine Adresse mit ihrem aktuellen
+ * Firmennamen hat. Fehlt sie oder wurde die Firma umbenannt, wird eine neue
+ * vergeben. Die bisherige Adresse bleibt als Alias empfangbar.
+ * Mutiert das übergebene org-Objekt und liefert den Slug.
+ */
+export async function ensureInboundEmailSlug(org, store) {
   if (!org) return null;
-  if (org.inbound_email_slug) return org.inbound_email_slug;
+  if (slugMatchesName(org.inbound_email_slug, org.name)) return org.inbound_email_slug;
   // Lazy-Import: config/db.js zieht den Supabase-Client, der ohne env vars
   // beim Import wirft — so bleibt dieses Modul auch ohne Setup ladbar.
-  const { db } = await import('../config/db.js');
+  const db = store || (await import('../config/db.js')).db;
+  const known = new Set([...(org.inbound_email_aliases || []), org.inbound_email_slug, org.inbound_email_slug_legacy].filter(Boolean));
   for (let attempt = 0; attempt < 12; attempt++) {
     const slug = generateInboundEmailSlug(org.name, attempt);
+    // Frühere Adressen anderer Firmen nie neu vergeben — sonst landen deren
+    // Rechnungen beim falschen Mandanten.
+    if (await db.isInboundSlugTaken(slug, org.id)) continue;
+    const aliases = [...known].filter(a => a !== slug);
     try {
-      await db.updateOrg(org.id, { inbound_email_slug: slug });
+      await db.updateOrg(org.id, { inbound_email_slug: slug, inbound_email_aliases: aliases });
       org.inbound_email_slug = slug;
+      org.inbound_email_aliases = aliases;
       return slug;
     } catch (err) {
       // Kollision mit dem Unique-Index → neues Suffix versuchen

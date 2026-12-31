@@ -62,7 +62,7 @@ export async function webhookRoutes(fastify) {
       return { received: true, processed };
     } catch (err) {
       fastify.log.error(err, 'webhooks/email-inbound: Verarbeitung fehlgeschlagen');
-      return { received: true, processed: 0 };
+      return reply.code(500).send({ error: 'Verarbeitung fehlgeschlagen' });
     }
   });
 
