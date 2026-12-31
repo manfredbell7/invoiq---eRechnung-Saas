@@ -30,8 +30,8 @@ const C = {
 };
 
 const F = {
-  display: "'Newsreader', Georgia, serif",
-  ui:      "'Geist', system-ui, sans-serif",
+  display: "'Inter Variable', system-ui, sans-serif",
+  ui:      "'Inter Variable', system-ui, sans-serif",
 };
 
 // Ruhige Stroke-Icons statt Emoji (gleiches Set wie die App)
@@ -57,7 +57,6 @@ function Monogram({ text, size = 36 }) {
 }
 
 const CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap');
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { -webkit-font-smoothing: antialiased; }
@@ -236,7 +235,7 @@ body { font-family: ${F.ui}; background: ${C.bg}; color: ${C.text}; }
 const STEPS = [
   { id: 1, icon: "🏢", title: "Ihr Unternehmen",      sub: "Grunddaten für Ihre Rechnungen" },
   { id: 2, icon: "🔗", title: "ERP-System",           sub: "Woher kommen Ihre Rechnungen?" },
-  { id: 3, icon: "📄", title: "Rechnungsformat",      sub: "XRechnung, ZUGFeRD oder Peppol?" },
+  { id: 3, icon: "📄", title: "Rechnungsformat",      sub: "XRechnung, ZUGFeRD oder Factur-X?" },
   { id: 4, icon: "✉️",  title: "Erste Rechnung",       sub: "Testen Sie invoiq sofort" },
   { id: 5, icon: "🎉", title: "Fertig!",              sub: "invoiq ist einsatzbereit" },
 ];
@@ -320,7 +319,7 @@ function Step1({ data, setData }) {
   return (
     <div>
       <StepIcon name="company" />
-      <h2 className="fu2" style={{ fontFamily: F.display, fontSize: 28, fontWeight: 400, color: C.navy, marginBottom: 6, letterSpacing: "-.025em" }}>
+      <h2 className="fu2" style={{ fontFamily: F.display, fontSize: 28, fontWeight: 680, color: C.navy, marginBottom: 6, letterSpacing: "-.025em" }}>
         Ihr Unternehmen.
       </h2>
       <p className="fu3" style={{ color: C.textMuted, fontSize: 15, marginBottom: 32, lineHeight: 1.6 }}>
@@ -335,7 +334,8 @@ function Step1({ data, setData }) {
           </div>
           <div>
             <label className="ob-label">Rechtsform</label>
-            <select className="ob-select" value={data.legal_form || "GmbH"} onChange={e => upd("legal_form", e.target.value)}>
+            <select className="ob-select" value={data.legal_form || ""} onChange={e => upd("legal_form", e.target.value)}>
+              <option value="">Bitte wählen</option>
               {["GmbH", "UG (haftungsbeschränkt)", "AG", "GbR", "e.K.", "KG", "OHG", "Einzelunternehmen", "Freiberufler"].map(f => <option key={f}>{f}</option>)}
             </select>
           </div>
@@ -384,7 +384,7 @@ function Step1({ data, setData }) {
         {(data.org_name || data.address) && (
           <div className="sci" style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "14px 18px", fontSize: 12, color: C.textMuted, marginTop: 4 }}>
             <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: .8, textTransform: "uppercase", marginBottom: 8, color: C.textLight }}>Vorschau auf Ihrer Rechnung:</div>
-            <div style={{ fontWeight: 700, color: C.navy, fontSize: 13 }}>{data.org_name || "—"}{data.legal_form ? ` ${data.legal_form}` : ""}</div>
+            <div style={{ fontWeight: 700, color: C.navy, fontSize: 13 }}>{companyName(data) || "—"}</div>
             {data.address && <div>{data.address}</div>}
             {(data.zip || data.city) && <div>{data.zip} {data.city}</div>}
             {data.vat_id && <div>USt-IdNr.: {data.vat_id}</div>}
@@ -401,7 +401,7 @@ function Step2({ data, setData }) {
   return (
     <div>
       <StepIcon name="link" />
-      <h2 className="fu2" style={{ fontFamily: F.display, fontSize: 28, fontWeight: 400, color: C.navy, marginBottom: 6, letterSpacing: "-.025em" }}>
+      <h2 className="fu2" style={{ fontFamily: F.display, fontSize: 28, fontWeight: 680, color: C.navy, marginBottom: 6, letterSpacing: "-.025em" }}>
         Ihr ERP-System.
       </h2>
       <p className="fu3" style={{ color: C.textMuted, fontSize: 15, marginBottom: 8, lineHeight: 1.6 }}>
@@ -468,7 +468,7 @@ function Step3({ data, setData }) {
   return (
     <div>
       <StepIcon name="doc" />
-      <h2 className="fu2" style={{ fontFamily: F.display, fontSize: 28, fontWeight: 400, color: C.navy, marginBottom: 6, letterSpacing: "-.025em" }}>
+      <h2 className="fu2" style={{ fontFamily: F.display, fontSize: 28, fontWeight: 680, color: C.navy, marginBottom: 6, letterSpacing: "-.025em" }}>
         Ihr Rechnungsformat.
       </h2>
       <p className="fu3" style={{ color: C.textMuted, fontSize: 15, marginBottom: 28, lineHeight: 1.6 }}>
@@ -505,7 +505,6 @@ function Step3({ data, setData }) {
         <label className="ob-label">Standard-Zustellweg</label>
         <select className="ob-select" value={data.delivery || "email"} onChange={e => upd("delivery", e.target.value)}>
           <option value="email">E-Mail (Standard)</option>
-          <option value="peppol">Peppol-Netzwerk (wenn Empfänger registriert)</option>
           <option value="manual">Manuell / Download</option>
         </select>
       </div>
@@ -527,11 +526,11 @@ function Step4({ data, setData, onGenerate, generating, generatedXML }) {
   return (
     <div>
       <StepIcon name="send" />
-      <h2 className="fu2" style={{ fontFamily: F.display, fontSize: 28, fontWeight: 400, color: C.navy, marginBottom: 6, letterSpacing: "-.025em" }}>
+      <h2 className="fu2" style={{ fontFamily: F.display, fontSize: 28, fontWeight: 680, color: C.navy, marginBottom: 6, letterSpacing: "-.025em" }}>
         Erste Rechnung.
       </h2>
       <p className="fu3" style={{ color: C.textMuted, fontSize: 15, marginBottom: 28, lineHeight: 1.6 }}>
-        Erstellen Sie jetzt Ihre erste echte XRechnung — EN 16931-konform, GoBD-archiviert, versandbereit.
+        Erstellen Sie jetzt Ihre erste echte XRechnung — nach EN 16931 geprüft und versandbereit.
       </p>
 
       {!generatedXML ? (
@@ -586,7 +585,7 @@ function Step4({ data, setData, onGenerate, generating, generatedXML }) {
           <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
             <span style={{ fontSize: 11, color: C.textLight }}>✓ EN 16931</span>
             <span style={{ fontSize: 11, color: C.textLight }}>·</span>
-            <span style={{ fontSize: 11, color: C.textLight }}>✓ GoBD-Archiv</span>
+            <span style={{ fontSize: 11, color: C.textLight }}>✓ PDF und XML</span>
             <span style={{ fontSize: 11, color: C.textLight }}>·</span>
             <span style={{ fontSize: 11, color: C.textLight }}>✓ SHA-256</span>
           </div>
@@ -598,7 +597,7 @@ function Step4({ data, setData, onGenerate, generating, generatedXML }) {
             <div style={{ width: 36, height: 36, borderRadius: "50%", background: C.green, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>✓</div>
             <div>
               <div style={{ fontWeight: 700, color: C.green, fontSize: 14 }}>XRechnung erfolgreich generiert!</div>
-              <div style={{ fontSize: 12, color: C.green, marginTop: 2 }}>EN 16931 validiert · GoBD-archiviert · SHA-256 gesichert</div>
+              <div style={{ fontSize: 12, color: C.green, marginTop: 2 }}>Nach EN 16931 geprüft</div>
             </div>
           </div>
 
@@ -640,11 +639,11 @@ function Step5({ data, onFinish }) {
       ))}
 
       <div style={{ display: "flex", justifyContent: "center" }}><StepIcon name="done" size={64} /></div>
-      <h2 className="fu2" style={{ fontFamily: F.display, fontSize: 32, fontWeight: 400, color: C.navy, marginBottom: 10, letterSpacing: "-.025em" }}>
+      <h2 className="fu2" style={{ fontFamily: F.display, fontSize: 32, fontWeight: 680, color: C.navy, marginBottom: 10, letterSpacing: "-.025em" }}>
         invoiq ist bereit.
       </h2>
       <p className="fu3" style={{ color: C.textMuted, fontSize: 16, marginBottom: 36, lineHeight: 1.7, maxWidth: 420, margin: "0 auto 36px" }}>
-        {data.org_name || "Ihr Unternehmen"} ist jetzt vollständig eingerichtet. Alle Ihre Rechnungen werden ab sofort EN 16931-konform generiert und GoBD-archiviert.
+        {data.org_name || "Ihr Unternehmen"} ist eingerichtet. Sie können jetzt E-Rechnungen erstellen, prüfen und archivieren.
       </p>
 
       {/* Checklist */}
@@ -654,9 +653,8 @@ function Step5({ data, onFinish }) {
           ["ERP-System", !!data.erp],
           ["Rechnungsformat", !!data.format],
           ["Erste Rechnung", true],
-          ["GoBD-Archivierung", true],
         ].map(([label, done], i) => (
-          <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "9px 0", borderBottom: i < 4 ? `1px solid ${C.borderMid}` : "none" }}>
+          <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "9px 0", borderBottom: i < 3 ? `1px solid ${C.borderMid}` : "none" }}>
             <div style={{ width: 22, height: 22, borderRadius: "50%", background: done ? C.greenBg : C.bg, border: `1.5px solid ${done ? C.greenBdr : C.border}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: done ? C.green : C.textLight, flexShrink: 0 }}>
               {done ? "✓" : "○"}
             </div>
@@ -670,10 +668,10 @@ function Step5({ data, onFinish }) {
         <div style={{ fontSize: 11, fontWeight: 700, color: C.textLight, letterSpacing: .8, textTransform: "uppercase", marginBottom: 4 }}>Empfohlene nächste Schritte</div>
         {[
           { icon: "link", text: "ERP-Konnektor aktivieren", sub: "Automatisierung einschalten" },
-          { icon: "card", text: "Plan aktivieren", sub: "Basis ab 15 €/Monat — oder gratis bleiben", plan: localStorage.getItem("invoiq_selected_plan")||"starter" },
+          { icon: "card", text: "Plan aktivieren", sub: "Basis ab 7,99 €/Monat, oder gratis bleiben", billing: true },
           { icon: "team", text: "Team einladen", sub: "Kollegen hinzufügen" },
         ].map((s, i) => (
-          <div key={i} onClick={s.plan?async()=>{const r=await fetch(`${API_BASE}/payments/checkout`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${localStorage.getItem("invoiq_token")}`},body:JSON.stringify({plan:s.plan})});const d=await r.json();if(d.checkout_url)window.location.href=d.checkout_url;}:undefined} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", background: C.white, border: `1px solid ${C.border}`, borderRadius: 10, cursor: "pointer", transition: "border-color .15s" }} onMouseEnter={e => e.currentTarget.style.borderColor = C.navyLite} onMouseLeave={e => e.currentTarget.style.borderColor = C.border}>
+          <div key={i} onClick={s.billing ? () => onFinish({ open_billing: true }) : undefined} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", background: C.white, border: `1px solid ${C.border}`, borderRadius: 10, cursor: s.billing ? "pointer" : "default", transition: "border-color .15s" }} onMouseEnter={e => e.currentTarget.style.borderColor = C.navyLite} onMouseLeave={e => e.currentTarget.style.borderColor = C.border}>
             <span style={{ width: 36, height: 36, borderRadius: 10, background: C.accentPale, color: C.navyLite, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><svg width="17" height="17" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d={ICON_PATHS[s.icon]} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 600, color: C.navy, fontSize: 13.5 }}>{s.text}</div>
@@ -684,18 +682,24 @@ function Step5({ data, onFinish }) {
         ))}
       </div>
 
-      <button className="btn-primary" style={{ padding: "15px 48px", fontSize: 16 }} onClick={onFinish}>
+      <button className="btn-primary" style={{ padding: "15px 48px", fontSize: 16 }} onClick={() => onFinish()}>
         Zum Dashboard →
       </button>
     </div>
   );
 }
 
+// Rechtsform anhängen, sofern sie Teil der Firma ist und nicht schon dasteht
+const companyName = ({ org_name = "", legal_form = "" }) => {
+  const name = org_name.trim();
+  return !legal_form || ["Einzelunternehmen", "Freiberufler"].includes(legal_form) || name.toLowerCase().endsWith(legal_form.toLowerCase()) ? name : `${name} ${legal_form}`;
+};
+
 // ── MAIN WIZARD ────────────────────────────────────────────────
-export default function OnboardingWizard({ user, onComplete }) {
+export default function OnboardingWizard({ user, org, onComplete }) {
   const [step, setStep] = useState(1);
   const [data, setData] = useState({
-    org_name:    user?.org_name || "",
+    org_name:    org?.name || "",
     format:      "xrechnung",
     delivery:    "email",
     erp:         "",
@@ -803,18 +807,23 @@ export default function OnboardingWizard({ user, onComplete }) {
     if (step > 1) { setStep(s => s - 1); setGeneratedXML(null); }
   };
 
-  const handleFinish = async () => {
+  const handleFinish = async (extra = {}) => {
     setSaving(true);
     // Save onboarding data to API
     try {
       await fetch(`${API_BASE}/auth/settings`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${localStorage.getItem("invoiq_token")}` },
-        body: JSON.stringify(data),
+        // Feldnamen der Einstellungen: ohne diese Zuordnung gingen Firmenname,
+        // Format und Versandweg aus der Einrichtung verloren.
+        // Leere Felder weglassen, damit sie Angaben aus der Registrierung nicht löschen.
+        body: JSON.stringify(Object.fromEntries(Object.entries({
+          ...data, name: companyName(data), default_format: data.format, default_delivery: data.delivery,
+        }).filter(([, v]) => v !== "" && v != null))),
       });
     } catch(e) { /* continue */ }
     setSaving(false);
-    onComplete?.(data);
+    onComplete?.({ ...data, ...extra });
   };
 
   return (

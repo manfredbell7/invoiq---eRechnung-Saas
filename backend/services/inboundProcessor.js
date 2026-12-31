@@ -20,16 +20,18 @@ export async function resolveOrgByRecipient(recipients) {
     const match = addr.match(/([a-z0-9\-]+)@rechnungen\.invoiq\.(?:de|io)/i)
                || addr.match(/rechnungen-([a-z0-9\-]+)@invoiq\.(?:de|io)/i);
     if (!match) continue;
-    // Aktueller Slug ODER Alt-Slug (Migration 015: Adressen mit Zufalls-
-    // Suffix bleiben als Alias empfangbar). Der Slug ist durch die Regex
-    // auf [a-z0-9-] beschränkt und damit sicher für den or()-Filter.
+    // Erst die aktuelle Adresse, dann frühere Adressen (Aliase nach einer
+    // Umbenennung, Migration 017, und Alt-Slugs aus Migration 015). Der Slug
+    // ist durch die Regex auf [a-z0-9-] beschränkt, also sicher für or().
     const slug = match[1].toLowerCase();
-    const { data: orgs } = await supabase
-      .from('organizations')
-      .select('id, name')
-      .or(`inbound_email_slug.eq.${slug},inbound_email_slug_legacy.eq.${slug}`)
-      .limit(1);
-    if (orgs?.[0]) return orgs[0];
+    for (const filter of [
+      `inbound_email_slug.eq.${slug}`,
+      `inbound_email_aliases.cs.{${slug}},inbound_email_slug_legacy.eq.${slug}`,
+    ]) {
+      const { data: orgs } = await supabase
+        .from('organizations').select('id, name').or(filter).limit(1);
+      if (orgs?.[0]) return orgs[0];
+    }
   }
   return null;
 }
@@ -66,7 +68,7 @@ export async function processInboundEmail({ org, sender, subject, attachments = 
     const parsed     = xmlContent ? parseInboundXML(xmlContent) : null;
     const validation = xmlContent ? validateEN16931(parsed?.data || {}) : { passed: false };
 
-    await supabase.from('inbound_invoices').insert({
+    await speichern({
       org_id:            org.id,
       sender_email:      sender,
       sender_name:       extractName(sender),
@@ -106,7 +108,7 @@ export async function processInboundEmail({ org, sender, subject, attachments = 
 
   // Mail ohne verwertbaren Anhang: trotzdem als Eingang protokollieren
   if (processed === 0) {
-    await supabase.from('inbound_invoices').insert({
+    await speichern({
       org_id:       org.id,
       sender_email: sender,
       sender_name:  extractName(sender),
@@ -126,6 +128,14 @@ export async function processInboundEmail({ org, sender, subject, attachments = 
   }).catch?.(() => {});
 
   return { processed };
+}
+
+// Fehler nicht verschlucken: sonst gilt die Mail als zugestellt, obwohl die
+// Rechnung nie gespeichert wurde. Der Webhook meldet dann 500 und der
+// Mailanbieter stellt erneut zu.
+async function speichern(row) {
+  const { error } = await supabase.from('inbound_invoices').insert(row);
+  if (error) throw new Error(`Eingangsrechnung konnte nicht gespeichert werden: ${error.message}`);
 }
 
 export function extractName(email) {

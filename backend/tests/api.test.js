@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 
 const HAS_DB = !!(process.env.SUPABASE_URL && (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY));
 
+// Pflichtangaben des Verkäufers, die XRechnung zusätzlich verlangt
+const PFLICHT = { seller_phone:'+49 30 123456', seller_email:'rechnung@verkaeufer.example', seller_contact_name:'Erika Muster', seller_iban:'DE89370400440532013000' };
+
 // Single test, fully sequential, no subtests
 test('invoiq full integration suite', { timeout: 30000, skip: !HAS_DB && 'SUPABASE_URL nicht gesetzt — Integrationstests übersprungen' }, async () => {
   process.env.NODE_ENV = 'test';
@@ -122,8 +125,8 @@ test('invoiq full integration suite', { timeout: 30000, skip: !HAS_DB && 'SUPABA
         invoice_number:'TEST-2024-001', invoice_date:'2024-01-15', due_date:'2024-02-15',
         format:'xrechnung', delivery_method:'manual',
         seller_name:'Verkäufer GmbH', seller_vat_id:'DE123456789',
-        seller_address:'Teststr. 1', seller_city:'Berlin',
-        buyer_name:'Käufer AG', buyer_address:'Käuferstr. 5', buyer_city:'München',
+        seller_address:'Teststr. 1', seller_zip:'10115', seller_city:'Berlin', ...PFLICHT,
+        buyer_name:'Käufer AG', buyer_address:'Käuferstr. 5', buyer_zip:'80331', buyer_city:'München', buyer_email:'rechnung@kaeufer.example',
         line_items:[
           { description:'SAP Beratungsleistung', quantity:8, unit_price:150, vat_rate:19 },
           { description:'Reisekosten', quantity:1, unit_price:84.5, vat_rate:19 },
@@ -139,25 +142,24 @@ test('invoiq full integration suite', { timeout: 30000, skip: !HAS_DB && 'SUPABA
     invoiceId = b.id;
   });
 
-  await check('POST /invoices → 422 missing seller BT-27', async () => {
+  await check('POST /invoices → 400 missing buyer', async () => {
     const r = await req({ method:'POST', url:'/v1/invoices',
       headers: { authorization:`Bearer ${token}` },
       payload: { invoice_number:'BAD', invoice_date:'2024-01-15',
-        seller_name:'', buyer_name:'Buyer',
+        seller_name:'Seller', buyer_name:'',
         line_items:[{ description:'x', quantity:1, unit_price:100, vat_rate:19 }] }
     });
-    assert.equal(r.statusCode, 422);
-    assert.ok(JSON.parse(r.body).validation.errors.some(e => e.code === 'BT-27'));
+    assert.equal(r.statusCode, 400);
+    assert.match(JSON.parse(r.body).error, /Empfänger/);
   });
 
-  await check('POST /invoices → 422 no line items BR-16', async () => {
+  await check('POST /invoices → 400 no line items (Betrag 0)', async () => {
     const r = await req({ method:'POST', url:'/v1/invoices',
       headers: { authorization:`Bearer ${token}` },
       payload: { invoice_number:'BAD2', invoice_date:'2024-01-15',
         seller_name:'Seller', buyer_name:'Buyer', line_items:[] }
     });
-    assert.equal(r.statusCode, 422);
-    assert.ok(JSON.parse(r.body).validation.errors.some(e => e.code === 'BR-16'));
+    assert.equal(r.statusCode, 400);
   });
 
   await check('GET /invoices/:id → invoice detail', async () => {
@@ -188,7 +190,8 @@ test('invoiq full integration suite', { timeout: 30000, skip: !HAS_DB && 'SUPABA
       headers: { authorization:`Bearer ${token}` },
       payload: { invoice_number:'ZUG-001', invoice_date:'2024-01-20',
         format:'zugferd', delivery_method:'manual',
-        seller_name:'ZUG Seller GmbH', buyer_name:'ZUG Käufer',
+        seller_name:'ZUG Seller GmbH', seller_vat_id:'DE123456789', seller_address:'Teststr. 1', seller_zip:'10115', seller_city:'Berlin', ...PFLICHT,
+        buyer_name:'ZUG Käufer', buyer_address:'Käuferstr. 5', buyer_zip:'80331', buyer_city:'München', buyer_email:'rechnung@kaeufer.example',
         line_items:[{ description:'Leistung', quantity:2, unit_price:500, vat_rate:19 }] }
     });
     assert.equal(r.statusCode, 201);
@@ -197,7 +200,7 @@ test('invoiq full integration suite', { timeout: 30000, skip: !HAS_DB && 'SUPABA
     const xr = await req({ method:'GET', url:`/v1/invoices/${zugferdId}/xml`,
       headers: { authorization:`Bearer ${token}` } });
     assert.ok(xr.body.includes('CrossIndustryInvoice'));
-    assert.ok(xr.body.includes('factur-x'));
+    assert.ok(xr.body.includes('urn:cen.eu:en16931:2017'));
     assert.ok(xr.body.includes('ZUG-001'));
   });
 

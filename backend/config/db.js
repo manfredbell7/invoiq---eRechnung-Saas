@@ -68,6 +68,21 @@ async function updateInvoice(id, orgId, patch) {
   return assertNoError(res, 'updateInvoice');
 }
 
+// Ausgangsrechnungen im laufenden Kalendermonat — Grundlage der Tariflimits
+// ("Rechnungen/Monat"). organizations.plan_doc_used zählt dagegen seit
+// Bestehen des Kontos hoch und taugt dafür nicht. Gelöschte zählen mit.
+async function countMonthlyDocs(orgId) {
+  const now = new Date();
+  const { count, error } = await supabase
+    .from('invoices')
+    .select('id', { count: 'exact', head: true })
+    .eq('org_id', orgId)
+    .eq('direction', 'outbound')
+    .gte('created_at', new Date(now.getFullYear(), now.getMonth(), 1).toISOString());
+  if (error) throw new Error(`[db/countMonthlyDocs] ${error.message}`);
+  return count ?? 0;
+}
+
 // ── STATS ──────────────────────────────────────────────────────────────────
 async function getStats(orgId) {
   const [totals, monthly] = await Promise.all([
@@ -194,6 +209,18 @@ async function updateOrg(id, patch) {
   return assertNoError(res, 'updateOrg');
 }
 
+// Ist der Adress-Slug aktuell oder als frühere Adresse (Alias) belegt?
+// Der Slug besteht nur aus [a-z0-9-] und ist damit sicher für den or()-Filter.
+async function isInboundSlugTaken(slug, exceptOrgId) {
+  let q = supabase.from('organizations').select('id')
+    .or(`inbound_email_slug.eq.${slug},inbound_email_slug_legacy.eq.${slug},inbound_email_aliases.cs.{${slug}}`)
+    .limit(1);
+  if (exceptOrgId) q = q.neq('id', exceptOrgId);
+  const { data, error } = await q;
+  if (error) throw new Error(`[db/isInboundSlugTaken] ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
 // ── USERS ──────────────────────────────────────────────────────────────────
 async function findUserByEmail(email) {
   const { data, error } = await supabase.from('users').select('*').ilike('email', email).single();
@@ -305,6 +332,8 @@ export const db = {
   findOrgById,
   findOrgByApiKey,
   updateOrg,
+  countMonthlyDocs,
+  isInboundSlugTaken,
   // Users
   findUserByEmail,
   findUserById,

@@ -58,13 +58,15 @@ export async function checkDocLimit(request, reply) {
   const { org } = request;
   if (!org) return reply.code(401).send({ error: 'Organisation nicht gefunden' });
 
-  if (org.plan?.toLowerCase() !== 'enterprise' && org.plan_doc_used >= org.plan_doc_limit) {
+  if (org.plan?.toLowerCase() === 'enterprise') return;
+  const used = await db.countMonthlyDocs(org.id);
+  if (used >= org.plan_doc_limit) {
     return reply.code(429).send({
-      error: 'Dokumentenlimit erreicht',
-      message: `Ihr Plan erlaubt ${org.plan_doc_limit} Dokumente/Monat. Bitte upgraden Sie.`,
+      error: `Monatslimit erreicht: Ihr Tarif enthält ${org.plan_doc_limit} Rechnungen pro Monat. Einen größeren Tarif buchen Sie unter Einstellungen → Tarif & Abrechnung.`,
+      code: 'DOC_LIMIT_REACHED',
       current_plan: org.plan,
       limit: org.plan_doc_limit,
-      used: org.plan_doc_used,
+      used,
     });
   }
 }

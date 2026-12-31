@@ -1,3 +1,4 @@
+import './fonts.css'
 import { StrictMode, Component } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
@@ -19,7 +20,7 @@ class ErrorBoundary extends Component {
         <div style={{
           minHeight: '100vh', display: 'flex', flexDirection: 'column',
           alignItems: 'center', justifyContent: 'center',
-          background: '#F6F9FC', fontFamily: 'Inter, system-ui, sans-serif'
+          background: '#F6F9FC', fontFamily: '"Inter Variable", system-ui, sans-serif'
         }}>
           <div style={{ textAlign: 'center', maxWidth: 480, padding: '0 24px' }}>
             <div style={{ fontSize: 48, marginBottom: 16 }}>⚠️</div>
