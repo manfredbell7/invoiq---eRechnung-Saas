@@ -12,7 +12,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      injectRegister: 'script-defer',
+      injectRegister: false, // Registrierung in src/main.jsx, nicht in der nativen App
       manifest: false, // bestehendes public/manifest.json wird weiterverwendet
       includeAssets: ['manifest.json', 'icons/*.png'],
       workbox: {

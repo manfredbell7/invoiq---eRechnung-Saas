@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">invoiq</string>
+    <string name="title_activity_main">invoiq</string>
+    <string name="package_name">de.invoiq.app</string>
+    <string name="custom_url_scheme">de.invoiq.app</string>
+</resources>

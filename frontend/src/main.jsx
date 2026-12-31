@@ -53,3 +53,11 @@ createRoot(document.getElementById('root')).render(
     <App />
   </ErrorBoundary>
 )
+
+// Service Worker nur im Browser. In der Android-/iOS-App liegen die Dateien in
+// der App-Hülle, ein Worker würde dort nach einem App-Update alte Stände zeigen.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && !window.Capacitor?.isNativePlatform?.()) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
+  });
+}
