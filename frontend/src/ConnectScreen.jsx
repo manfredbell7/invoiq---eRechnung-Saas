@@ -45,7 +45,7 @@ const C = {
   amber:"#92400E", amberBg:"#FFFBEB", amberBdr:"#FDE68A",
   red:"#B91C1C", redBg:"#FEF2F2", redBdr:"#FECACA",
 };
-const F = { d:"'Newsreader', Georgia, serif", u:"'Geist', system-ui, sans-serif" };
+const F = { d:"'Inter Variable', system-ui, sans-serif", u:"'Inter Variable', system-ui, sans-serif" };
 
 export function ConnectScreen({ notify }) {
   const [cat, setCat]         = useState("Alle");
@@ -104,7 +104,7 @@ export function ConnectScreen({ notify }) {
       {/* Header */}
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:24 }}>
         <div>
-          <h1 style={{ fontFamily:F.d, fontSize:26, fontWeight:400, color:C.navy, letterSpacing:"-.025em" }}>ERP-Konnektoren</h1>
+          <h1 style={{ fontFamily:F.d, fontSize:26, fontWeight:680, color:C.navy, letterSpacing:"-.025em" }}>ERP-Konnektoren</h1>
           <p style={{ color:C.textMuted, fontSize:13, marginTop:4 }}>{ALL_CONNECTORS.length} Systeme verfügbar · {Object.keys(connected).length} verbunden</p>
         </div>
         <div style={{ display:"flex", gap:10, alignItems:"center" }}>
@@ -194,7 +194,7 @@ export function ConnectScreen({ notify }) {
               <div>
                 <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:4 }}>
                   <span style={{ fontSize:24 }}>{modal.icon}</span>
-                  <span style={{ fontFamily:F.d, fontSize:20, fontWeight:400, color:C.navy }}>{modal.name}</span>
+                  <span style={{ fontFamily:F.d, fontSize:20, fontWeight:680, color:C.navy }}>{modal.name}</span>
                 </div>
                 <div style={{ fontSize:12, color:C.textMuted }}>{modal.method}</div>
               </div>

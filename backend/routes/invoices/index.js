@@ -623,6 +623,11 @@ function sanitizeInvoice(inv) {
   fastify.post('/:id/send-peppol', { preHandler: authMiddleware }, async (req, reply) => {
     const { peppol_id } = req.body || {};
     if (!peppol_id) return reply.code(400).send({ error: 'Peppol-ID fehlt (Format: 0190:DE123456789)' });
+    // Ohne Zugang zum Peppol-Netz wäre der Versand nur simuliert, die Rechnung
+    // stünde aber als „zugestellt" in der Liste. In Produktion daher ablehnen.
+    if (process.env.NODE_ENV === 'production' && !process.env.PEPPOLSOFT_API_KEY) {
+      return reply.code(503).send({ error: 'Der Peppol-Versand ist noch nicht freigeschaltet. Bitte senden Sie die Rechnung per E-Mail.' });
+    }
 
     const invoice = await db.findInvoiceById(req.params.id, req.org.id);
     if (!invoice) return reply.code(404).send({ error: 'Rechnung nicht gefunden' });

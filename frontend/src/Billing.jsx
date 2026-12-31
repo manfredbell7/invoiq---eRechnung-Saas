@@ -113,7 +113,7 @@ export default function BillingTab({ api, org, notify, onOrgChange }) {
         <div className="bill-head">
           <div>
             <div style={{ fontSize: 12.5, color: T.textMuted, marginBottom: 4 }}>Aktueller Tarif</div>
-            <div style={{ fontFamily: F.display, fontSize: 32, lineHeight: 1.1, color: T.textPrimary }}>{current.name}</div>
+            <div style={{ fontFamily: F.display, fontSize: 28, fontWeight: 680, letterSpacing: "-.032em", lineHeight: 1.15, color: T.textPrimary }}>{current.name}</div>
             <div data-testid="plan-status" style={{ fontSize: 13.5, marginTop: 6, color: sub?.status === "past_due" ? T.red : T.textSecondary }}>{status}</div>
           </div>
           {account.has_customer && account.can_manage && !native && (
@@ -166,7 +166,7 @@ export default function BillingTab({ api, org, notify, onOrgChange }) {
                   </div>
                   <div style={{ fontSize: 12.5, color: T.textMuted, minHeight: 36, lineHeight: 1.45 }}>
                     {price === 0 ? "Ohne Kreditkarte" : billing === "yearly"
-                      ? <>{eur(p.price_yearly * 12)} pro Jahr<br /><span style={{ color: T.greenText || T.green }}>{eur(saving)} gespart</span></>
+                      ? <>{eur(Math.round(p.price_yearly * 1200) / 100)} pro Jahr<br /><span style={{ color: T.greenText || T.green }}>{eur(Math.round(saving * 100) / 100)} gespart</span></>
                       : "Monatlich kündbar"}
                   </div>
                   <ul>{p.features.map((f) => <li key={f}><Check />{f}</li>)}</ul>

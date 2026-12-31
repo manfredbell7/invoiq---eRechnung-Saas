@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { PLANS, planAmountCents } from '../lib/plans.js';
 import { resolvePriceId, priceMatches, planFromSubscription, orgPatchForSubscription, createPortalSession, clearPriceCache } from '../lib/billing.js';
 
-const price = (over = {}) => ({ id: 'price_x', active: true, currency: 'eur', unit_amount: 1500, recurring: { interval: 'month', interval_count: 1 }, ...over });
+const price = (over = {}) => ({ id: 'price_x', active: true, currency: 'eur', unit_amount: 999, recurring: { interval: 'month', interval_count: 1 }, ...over });
 
 function fakeStripe({ env, byLookup, productExists } = {}) {
   const calls = { created: [], products: [] };
@@ -26,7 +26,7 @@ beforeEach(() => {
 
 test('beworbene Beträge in Cent, jährlich als Jahresbetrag', () => {
   assert.deepEqual(['starter', 'business', 'enterprise'].map(p => [planAmountCents(p, 'monthly'), planAmountCents(p, 'yearly')]),
-    [[1500, 14400], [2300, 22800], [3000, 30000]]);
+    [[999, 9588], [1499, 14388], [2499, 23988]]);
 });
 
 test('priceMatches prüft Betrag, Währung, Intervall und Aktivität', () => {
@@ -49,13 +49,13 @@ test('veralteter Preis (29 €) wird ignoriert und der beworbene angelegt', asyn
   process.env.STRIPE_PRICE_STARTER = 'price_alt';
   const s = fakeStripe({ env: price({ id: 'price_alt', unit_amount: 2900 }) });
   assert.equal(await resolvePriceId(s, 'starter', 'monthly'), 'price_new');
-  assert.equal(s.calls.created[0].unit_amount, 1500);
+  assert.equal(s.calls.created[0].unit_amount, 999);
   assert.equal(s.calls.created[0].tax_behavior, 'exclusive');
   assert.equal(s.calls.products[0].name, 'invoiq Basis');
 });
 
 test('vorhandener lookup_key wird wiederverwendet, vorhandenes Produkt stört nicht', async () => {
-  const hit = fakeStripe({ byLookup: price({ id: 'price_lookup', unit_amount: 22800, recurring: { interval: 'year' } }) });
+  const hit = fakeStripe({ byLookup: price({ id: 'price_lookup', unit_amount: 14388, recurring: { interval: 'year' } }) });
   assert.equal(await resolvePriceId(hit, 'business', 'yearly'), 'price_lookup');
   clearPriceCache();
   const s = fakeStripe({ productExists: true });
@@ -93,4 +93,14 @@ test('Kundenportal: fehlende Konfiguration wird angelegt', async () => {
   } };
   assert.equal((await createPortalSession(s, 'cus_1', 'https://invoiq.de/?open=billing')).url, 'https://portal');
   assert.equal(seen[1].configuration, 'bpc_1');
+});
+
+test('Startseite und AGB zeigen dieselben Preise und Limits wie das Backend', async () => {
+  const { PLANS: shown } = await import('../../frontend/src/plans.js');
+  assert.deepEqual(shown.map((p) => p.id), Object.keys(PLANS));
+  for (const p of shown) {
+    const { name, docs_limit, price_monthly, price_yearly } = PLANS[p.id];
+    assert.deepEqual({ name: p.name, docs_limit: p.docs_limit, price_monthly: p.price_monthly, price_yearly: p.price_yearly },
+      { name, docs_limit, price_monthly, price_yearly });
+  }
 });

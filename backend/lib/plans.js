@@ -2,24 +2,26 @@
 //
 // Die internen Keys (starter/business/enterprise) bleiben stabil, weil DB-Werte
 // und Stripe daran hängen — angezeigt werden Basis/Plus/Premium.
+// features nennt nur, was die App heute wirklich kann. Die Startseite und die
+// AGB zeigen dieselben Werte (frontend/src/plans.js, Abgleich im Test).
 // Preise in Euro netto pro Monat; price_yearly gilt bei jährlicher Zahlung.
 
 export const PLANS = {
   free: {
     name: 'Free', docs_limit: 10, price_monthly: 0, price_yearly: 0,
-    features: ['10 Rechnungen/Monat', 'E-Rechnungen erstellen (XRechnung, ZUGFeRD)', 'Eigene Empfangsadresse inklusive', '5 Rechnungsdesigns + Logo & Markenfarbe', '1 Benutzer'],
+    features: ['10 Rechnungen pro Monat', 'Unbegrenzt E-Rechnungen empfangen', 'XRechnung, ZUGFeRD und Factur-X', 'Scan-Import, DATEV-Export und Archiv', '1 Benutzer'],
   },
   starter: {
-    name: 'Basis', docs_limit: 100, price_monthly: 15, price_yearly: 12,
-    features: ['100 Rechnungen/Monat', 'E-Mail-Versand direkt aus invoiq', 'Scan & Import mit KI-Erkennung', 'GoBD-Archiv 10 Jahre', 'Pflichtfeld-Automatik (Leitweg-ID, Zahlungsziel)'],
+    name: 'Basis', docs_limit: 100, price_monthly: 9.99, price_yearly: 7.99,
+    features: ['100 Rechnungen pro Monat', 'Alles aus Free'],
   },
   business: {
-    name: 'Plus', docs_limit: 500, price_monthly: 23, price_yearly: 19,
-    features: ['500 Rechnungen/Monat', 'DATEV-Export (EXTF-Buchungsstapel)', 'Integrierte Buchhaltung (SKR03/04, Bilanz & GuV)', 'KI-Berater mit echten Zahlen', 'API-Zugang'],
+    name: 'Plus', docs_limit: 500, price_monthly: 14.99, price_yearly: 11.99,
+    features: ['500 Rechnungen pro Monat', 'Alles aus Basis', 'Zugang zum Kanzlei-Portal'],
   },
   enterprise: {
-    name: 'Premium', docs_limit: 99999, price_monthly: 30, price_yearly: 25,
-    features: ['Unbegrenzte Rechnungen', 'Alle Plus-Funktionen', 'Webhooks & Integrationen', 'Bevorzugter Support'],
+    name: 'Premium', docs_limit: 99999, price_monthly: 24.99, price_yearly: 19.99,
+    features: ['Unbegrenzt Rechnungen', 'Alles aus Plus'],
   },
 };
 
@@ -31,5 +33,6 @@ export const TRIAL_DAYS = 14;
 /** Betrag je Abrechnung in Cent (monatlich bzw. einmal im Jahr). */
 export function planAmountCents(plan, billing) {
   const p = PLANS[plan];
-  return billing === 'yearly' ? p.price_yearly * 12 * 100 : p.price_monthly * 100;
+  // Runden, weil z. B. 7.99 * 12 * 100 als Gleitkommazahl nicht exakt ist
+  return Math.round((billing === 'yearly' ? p.price_yearly * 12 : p.price_monthly) * 100);
 }

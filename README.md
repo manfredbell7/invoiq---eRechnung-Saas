@@ -36,8 +36,8 @@ ausführen — **005 ist Pflicht** (fehlende Spalten für Settings/KI-Review/ven
 
 ## Preismodell
 
-Free (0 €, 10 Rechnungen/Monat) · Basis 15 € · Plus 23 € · Premium 30 € — jeweils
-zzgl. USt., jährlich 12/19/25 €. Interne Plan-Keys bleiben `starter`/`business`/
+Free (0 €, 10 Rechnungen/Monat) · Basis 9,99 € · Plus 14,99 € · Premium 24,99 € — jeweils
+zzgl. USt., jährlich 7,99/11,99/19,99 €. Interne Plan-Keys bleiben `starter`/`business`/
 `enterprise` (Stripe, DB, Checkout). Einzige Quelle für Beträge und Limits ist
 `backend/lib/plans.js`. Beim Checkout prüft das Backend den Stripe-Preis gegen
 diese Beträge; veraltete `STRIPE_PRICE_*`-IDs werden ignoriert, passende Preise
