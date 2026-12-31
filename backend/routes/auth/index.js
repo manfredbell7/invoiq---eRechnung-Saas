@@ -12,6 +12,22 @@ import { slugifyCompanyName, generateInboundEmailSlug, buildInboundAddress, ensu
 
 
 
+// Organisationsdaten für das Frontend — einheitlich für Login, Registrierung, /me
+async function orgView(org, user) {
+  // API-Key nur an Owner/Admin herausgeben — Member/Viewer brauchen ihn nicht.
+  const canSeeApiKey = ['owner', 'admin', 'super_admin'].includes(user?.role);
+  return {
+    id: org.id, name: org.name, slug: org.slug, plan: org.plan,
+    plan_doc_limit: org.plan_doc_limit,
+    plan_doc_used: await db.countMonthlyDocs(org.id),
+    stripe_customer_id: !!org.stripe_customer_id,
+    ...(canSeeApiKey ? { api_key: org.api_key } : {}),
+    inbound_email_slug: org.inbound_email_slug,
+    inbound_email: buildInboundAddress(org.inbound_email_slug),
+    inbound_email_aliases: (org.inbound_email_aliases || []).map(buildInboundAddress),
+  };
+}
+
 function signTokens(userId, orgId, role) {
   const accessToken = jwt.sign({ userId, orgId, role }, JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '1h' });
   const refreshToken = randomBytes(40).toString('hex');
@@ -52,14 +68,16 @@ export async function authRoutes(fastify) {
     if (existing) return reply.code(409).send({ error: 'E-Mail bereits registriert' });
 
     // Create org — jeder neue Kunde bekommt seine personalisierte, einzigartige
-    // e-Rechnungs-Adresse [firmenname]-[uniqueID]@rechnungen.invoiq.de:
-    // E-Mail-sicher normalisiert (a-z, 0-9, Bindestrich, Umlaute transliteriert),
-    // Eindeutigkeit über zufälliges Suffix + Unique-Index in der DB.
+    // e-Rechnungs-Adresse [firmenname]@rechnungen.invoiq.de, bei
+    // Namensgleichheit nummeriert (firma-2, firma-3 …).
     const slug = slugifyCompanyName(org_name);
     const apiKey = `iq_live_${randomBytes(20).toString('hex')}`;
 
     let org;
     for (let attempt = 0; ; attempt++) {
+      const inboundSlug = generateInboundEmailSlug(org_name, attempt);
+      // Frühere Adressen anderer Firmen nicht neu vergeben
+      if (attempt < 11 && await db.isInboundSlugTaken(inboundSlug)) continue;
       try {
         org = await db.createOrg({
           name: org_name,
@@ -78,7 +96,7 @@ export async function authRoutes(fastify) {
           // Ansprechpartner (XRechnung BR-DE-5) mit der registrierenden
           // Person vorbelegen — in den Einstellungen änderbar.
           contact_name: full_name,
-          inbound_email_slug: generateInboundEmailSlug(org_name, attempt),
+          inbound_email_slug: inboundSlug,
           api_key: apiKey,
           api_key_created_at: new Date().toISOString(),
         });
@@ -114,7 +132,7 @@ export async function authRoutes(fastify) {
       expires_in: 3600,
       token_type: 'Bearer',
       user: { id: user.id, email: user.email, full_name: user.full_name, role: user.role },
-      org: { id: org.id, name: org.name, slug: org.slug, plan: org.plan, inbound_email_slug: org.inbound_email_slug, inbound_email: buildInboundAddress(org.inbound_email_slug), api_key: apiKey },
+      org: await orgView(org, user),
     });
   });
 
@@ -163,7 +181,7 @@ export async function authRoutes(fastify) {
       expires_in: 3600,
       token_type: 'Bearer',
       user: { id: user.id, email: user.email, full_name: user.full_name, role: user.role },
-      org: { id: org.id, name: org.name, slug: org.slug, plan: org.plan, inbound_email_slug: org.inbound_email_slug, inbound_email: buildInboundAddress(org.inbound_email_slug) },
+      org: await orgView(org, user),
     };
   });
 
@@ -302,22 +320,13 @@ export async function authRoutes(fastify) {
   // ── ME ───────────────────────────────────────────────────────
   fastify.get('/me', { preHandler: authMiddleware }, async (req) => {
     const { user, org } = req;
-    // API-Key nur an Owner/Admin herausgeben — Member/Viewer brauchen ihn nicht.
-    const canSeeApiKey = ['owner', 'admin', 'super_admin'].includes(user?.role);
     // Statt eines nicht-persistierten (und nicht einzigartigen) Fallbacks wird
     // fehlenden Orgs hier eine personalisierte Adresse generiert und gespeichert.
     try { await ensureInboundEmailSlug(org); }
     catch (err) { fastify.log.warn(err, 'inbound_email_slug Backfill in /me fehlgeschlagen'); }
     return {
       user: { id: user.id, email: user.email, full_name: user.full_name, role: user.role, last_login_at: user.last_login_at },
-      org: {
-        id: org.id, name: org.name, slug: org.slug, plan: org.plan,
-        plan_doc_limit: org.plan_doc_limit, plan_doc_used: org.plan_doc_used,
-        stripe_customer_id: org.stripe_customer_id ? true : false,
-        ...(canSeeApiKey ? { api_key: org.api_key } : {}),
-        inbound_email_slug: org.inbound_email_slug,
-        inbound_email: buildInboundAddress(org.inbound_email_slug),
-      },
+      org: await orgView(org, user),
     };
   });
 
@@ -380,6 +389,9 @@ export async function authRoutes(fastify) {
                      'default_format','default_delivery','auto_archive','en16931_strict',
                      'peppol_enabled','vida_reporting',
                      'invoice_template','leitweg_id','default_due_days','contact_name'];
+    if (req.body?.name !== undefined && !String(req.body.name || '').trim()) {
+      return reply.code(400).send({ error: 'Der Unternehmensname darf nicht leer sein.' });
+    }
     const updates = {};
     for(const key of allowed){
       if(req.body[key] !== undefined) updates[key] = req.body[key];
@@ -420,6 +432,18 @@ export async function authRoutes(fastify) {
     }
 
     await db.createAuditLog({ org_id: req.org.id, user_id: req.user?.id, action: 'settings_updated', details: { fields: Object.keys(updates) } });
-    return { success: true };
+
+    // Empfangsadresse folgt dem Firmennamen; die alte bleibt als Alias gültig.
+    const org = { ...req.org, ...updates };
+    const previous = org.inbound_email_slug;
+    try { await ensureInboundEmailSlug(org); }
+    catch (err) { fastify.log.error(err, 'Empfangsadresse konnte nicht an den Firmennamen angepasst werden'); }
+    return {
+      success: true,
+      name: org.name,
+      inbound_email_slug: org.inbound_email_slug,
+      inbound_email: buildInboundAddress(org.inbound_email_slug),
+      inbound_email_changed: org.inbound_email_slug !== previous,
+    };
   });
 }

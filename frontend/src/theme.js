@@ -522,6 +522,19 @@ input[type="color"]{cursor:pointer;}
 
 /* Formular-Raster (Rechnung, Einstellungen) */
 .li-row{display:grid;grid-template-columns:3fr 70px 130px 80px 32px;gap:7px;}
+.bill-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;}
+.bill-toggle{display:inline-flex;background:${T.bgMuted};border-radius:10px;padding:4px;}
+.bill-toggle button{border:none;background:transparent;border-radius:7px;padding:8px 16px;font:600 13px ${F.ui};color:${T.textSecondary};cursor:pointer;}
+.bill-toggle button[aria-pressed=true]{background:${T.bg};color:${T.textPrimary};box-shadow:${T.shadow1};}
+.bill-plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;}
+@media(max-width:1500px){.bill-plans{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:640px){.bill-plans{grid-template-columns:minmax(0,1fr);}}
+.bill-plan{display:flex;flex-direction:column;border:1px solid ${T.bgBorder};border-radius:14px;padding:18px;background:${T.bg};}
+.bill-plan.is-current{background:${T.bgSubtle};}
+.bill-plan.is-chosen{border-color:${T.accent};box-shadow:0 0 0 1px ${T.accent};}
+.bill-plan ul{list-style:none;margin:14px 0 18px;padding:14px 0 0;border-top:1px solid ${T.bgBorder};display:flex;flex-direction:column;gap:8px;flex:1;}
+.bill-plan li{display:flex;gap:8px;font-size:13px;line-height:1.45;color:${T.textSecondary};}
+.bill-plan .btn{width:100%;justify-content:center;white-space:normal;}
 .settings-layout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;align-items:start;}
 .settings-tabs{position:sticky;top:88px;}
 @media(max-width:900px){

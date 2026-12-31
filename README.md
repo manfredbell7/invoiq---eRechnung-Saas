@@ -27,7 +27,7 @@ npm run dev          # http://localhost:5173 (VITE_API_URL auf lokales Backend s
 | `REDIS_URL` | verteiltes Rate-Limiting | Prozess startet nicht |
 | `AWS_*` (4 Variablen) | GoBD-Archiv (S3 Frankfurt) | Prozess startet nicht |
 | `RESEND_WEBHOOK_SECRET` | Signatur des Resend-Inbound-Webhooks (E-Mail-Eingang) | Inbound-Mails werden abgelehnt |
-| `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` + `STRIPE_PRICE_*` | Billing | Checkout/Portal liefern 503 |
+| `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` | Billing | Checkout/Portal liefern 503 |
 | `RESEND_API_KEY` | E-Mail-Versand | Versand schlägt mit klarem Fehler fehl |
 | `ANTHROPIC_API_KEY` | KI-Extraktion (Scanner/PDF) | Scanner liefert 503, PDFs landen im Status „pruefung" |
 
@@ -38,10 +38,15 @@ ausführen — **005 ist Pflicht** (fehlende Spalten für Settings/KI-Review/ven
 
 Free (0 €, 10 Rechnungen/Monat) · Basis 15 € · Plus 23 € · Premium 30 € — jeweils
 zzgl. USt., jährlich 12/19/25 €. Interne Plan-Keys bleiben `starter`/`business`/
-`enterprise` (Stripe, DB, Checkout). **Nach dem Deploy im Stripe-Dashboard neue
-Preise (15/23/30 € bzw. Jahrespreise) anlegen und die `STRIPE_PRICE_*`-Variablen
-in Railway auf die neuen Price-IDs umstellen — sonst zahlt der Checkout die alten
-Beträge (29/99/299 €), während die Website die neuen bewirbt.**
+`enterprise` (Stripe, DB, Checkout). Einzige Quelle für Beträge und Limits ist
+`backend/lib/plans.js`. Beim Checkout prüft das Backend den Stripe-Preis gegen
+diese Beträge; veraltete `STRIPE_PRICE_*`-IDs werden ignoriert, passende Preise
+bei Bedarf automatisch angelegt.
+
+Stripe-Webhook: `https://api.invoiq.de/v1/payments/webhook` mit den Ereignissen
+`checkout.session.completed`, `customer.subscription.created`, `.updated`,
+`.deleted` und `invoice.payment_failed`. Verlängerungen, Kündigungen und
+Zahlungsausfälle kommen nur über diesen Weg an.
 
 ## Rechnungsdesign & Pflichtfelder
 

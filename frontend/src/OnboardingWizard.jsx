@@ -335,7 +335,8 @@ function Step1({ data, setData }) {
           </div>
           <div>
             <label className="ob-label">Rechtsform</label>
-            <select className="ob-select" value={data.legal_form || "GmbH"} onChange={e => upd("legal_form", e.target.value)}>
+            <select className="ob-select" value={data.legal_form || ""} onChange={e => upd("legal_form", e.target.value)}>
+              <option value="">Bitte wählen</option>
               {["GmbH", "UG (haftungsbeschränkt)", "AG", "GbR", "e.K.", "KG", "OHG", "Einzelunternehmen", "Freiberufler"].map(f => <option key={f}>{f}</option>)}
             </select>
           </div>
@@ -384,7 +385,7 @@ function Step1({ data, setData }) {
         {(data.org_name || data.address) && (
           <div className="sci" style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "14px 18px", fontSize: 12, color: C.textMuted, marginTop: 4 }}>
             <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: .8, textTransform: "uppercase", marginBottom: 8, color: C.textLight }}>Vorschau auf Ihrer Rechnung:</div>
-            <div style={{ fontWeight: 700, color: C.navy, fontSize: 13 }}>{data.org_name || "—"}{data.legal_form ? ` ${data.legal_form}` : ""}</div>
+            <div style={{ fontWeight: 700, color: C.navy, fontSize: 13 }}>{companyName(data) || "—"}</div>
             {data.address && <div>{data.address}</div>}
             {(data.zip || data.city) && <div>{data.zip} {data.city}</div>}
             {data.vat_id && <div>USt-IdNr.: {data.vat_id}</div>}
@@ -670,10 +671,10 @@ function Step5({ data, onFinish }) {
         <div style={{ fontSize: 11, fontWeight: 700, color: C.textLight, letterSpacing: .8, textTransform: "uppercase", marginBottom: 4 }}>Empfohlene nächste Schritte</div>
         {[
           { icon: "link", text: "ERP-Konnektor aktivieren", sub: "Automatisierung einschalten" },
-          { icon: "card", text: "Plan aktivieren", sub: "Basis ab 15 €/Monat — oder gratis bleiben", plan: localStorage.getItem("invoiq_selected_plan")||"starter" },
+          { icon: "card", text: "Plan aktivieren", sub: "Basis ab 12 €/Monat, oder gratis bleiben", billing: true },
           { icon: "team", text: "Team einladen", sub: "Kollegen hinzufügen" },
         ].map((s, i) => (
-          <div key={i} onClick={s.plan?async()=>{const r=await fetch(`${API_BASE}/payments/checkout`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${localStorage.getItem("invoiq_token")}`},body:JSON.stringify({plan:s.plan})});const d=await r.json();if(d.checkout_url)window.location.href=d.checkout_url;}:undefined} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", background: C.white, border: `1px solid ${C.border}`, borderRadius: 10, cursor: "pointer", transition: "border-color .15s" }} onMouseEnter={e => e.currentTarget.style.borderColor = C.navyLite} onMouseLeave={e => e.currentTarget.style.borderColor = C.border}>
+          <div key={i} onClick={s.billing ? () => onFinish({ open_billing: true }) : undefined} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", background: C.white, border: `1px solid ${C.border}`, borderRadius: 10, cursor: s.billing ? "pointer" : "default", transition: "border-color .15s" }} onMouseEnter={e => e.currentTarget.style.borderColor = C.navyLite} onMouseLeave={e => e.currentTarget.style.borderColor = C.border}>
             <span style={{ width: 36, height: 36, borderRadius: 10, background: C.accentPale, color: C.navyLite, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><svg width="17" height="17" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d={ICON_PATHS[s.icon]} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 600, color: C.navy, fontSize: 13.5 }}>{s.text}</div>
@@ -684,18 +685,24 @@ function Step5({ data, onFinish }) {
         ))}
       </div>
 
-      <button className="btn-primary" style={{ padding: "15px 48px", fontSize: 16 }} onClick={onFinish}>
+      <button className="btn-primary" style={{ padding: "15px 48px", fontSize: 16 }} onClick={() => onFinish()}>
         Zum Dashboard →
       </button>
     </div>
   );
 }
 
+// Rechtsform anhängen, sofern sie Teil der Firma ist und nicht schon dasteht
+const companyName = ({ org_name = "", legal_form = "" }) => {
+  const name = org_name.trim();
+  return !legal_form || ["Einzelunternehmen", "Freiberufler"].includes(legal_form) || name.toLowerCase().endsWith(legal_form.toLowerCase()) ? name : `${name} ${legal_form}`;
+};
+
 // ── MAIN WIZARD ────────────────────────────────────────────────
-export default function OnboardingWizard({ user, onComplete }) {
+export default function OnboardingWizard({ user, org, onComplete }) {
   const [step, setStep] = useState(1);
   const [data, setData] = useState({
-    org_name:    user?.org_name || "",
+    org_name:    org?.name || "",
     format:      "xrechnung",
     delivery:    "email",
     erp:         "",
@@ -803,18 +810,23 @@ export default function OnboardingWizard({ user, onComplete }) {
     if (step > 1) { setStep(s => s - 1); setGeneratedXML(null); }
   };
 
-  const handleFinish = async () => {
+  const handleFinish = async (extra = {}) => {
     setSaving(true);
     // Save onboarding data to API
     try {
       await fetch(`${API_BASE}/auth/settings`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${localStorage.getItem("invoiq_token")}` },
-        body: JSON.stringify(data),
+        // Feldnamen der Einstellungen: ohne diese Zuordnung gingen Firmenname,
+        // Format und Versandweg aus der Einrichtung verloren.
+        // Leere Felder weglassen, damit sie Angaben aus der Registrierung nicht löschen.
+        body: JSON.stringify(Object.fromEntries(Object.entries({
+          ...data, name: companyName(data), default_format: data.format, default_delivery: data.delivery,
+        }).filter(([, v]) => v !== "" && v != null))),
       });
     } catch(e) { /* continue */ }
     setSaving(false);
-    onComplete?.(data);
+    onComplete?.({ ...data, ...extra });
   };
 
   return (

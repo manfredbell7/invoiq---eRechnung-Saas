@@ -30,15 +30,15 @@ export async function invoiceRoutes(fastify) {
 
   // ── GET STATS ────────────────────────────────────────────────
   fastify.get('/stats', { preHandler: authMiddleware }, async (req) => {
-    const stats = await db.getStats(req.org.id);
     const org = req.org;
+    const [stats, used] = await Promise.all([db.getStats(org.id), db.countMonthlyDocs(org.id)]);
     return {
       ...stats,
       plan: {
         name: org.plan,
         limit: org.plan_doc_limit,
-        used: org.plan_doc_used,
-        remaining: Math.max(0, org.plan_doc_limit - org.plan_doc_used),
+        used,
+        remaining: Math.max(0, org.plan_doc_limit - used),
       }
     };
   });
@@ -468,9 +468,14 @@ export async function invoiceRoutes(fastify) {
 
     const validation = validateEN16931({ ...parsed.data, line_items: [] });
 
+    // Skonto, BIC und Verwendungszweck kennt nur inbound_invoices, nicht die
+    // Tabelle invoices. Ungefiltert würde das Speichern mit 500 abbrechen.
+    const { discount_percent, discount_days, seller_bic, payment_reference, ...felder } = parsed.data;
+
     const invoice = await db.createInvoice({
       org_id: req.org.id,
-      ...parsed.data,
+      ...felder,
+      reference: payment_reference || null,
       direction: 'inbound',
       format: parsed.format,
       xml_content,

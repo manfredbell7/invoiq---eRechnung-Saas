@@ -3,9 +3,8 @@
 
 import { authMiddleware } from '../../middleware/auth.js';
 import { supabase } from '../../config/database.js';
-
-// Einheitliche Preisliste — muss zu routes/payments (GET /payments/plans) passen
-const PLAN_MRR = { free: 0, starter: 29, business: 99, enterprise: 299 };
+import { db } from '../../config/db.js';
+import { PLANS } from '../../lib/plans.js';
 
 export async function adminRoutes(fastify) {
 
@@ -39,17 +38,20 @@ export async function adminRoutes(fastify) {
   // ── ORGS (super_admin sieht alle, sonst nur eigene) ──────────
   fastify.get('/orgs', { preHandler: adminGuard }, async (req) => {
     let query = supabase.from('organizations')
-      .select('id, name, slug, vat_id, plan, plan_doc_used, plan_doc_limit, active, created_at');
+      .select('id, name, slug, vat_id, plan, plan_doc_used, plan_doc_limit, stripe_subscription_id, active, created_at');
     if (req.user.role !== 'super_admin') query = query.eq('id', req.org.id);
 
     const { data: orgs, error } = await query.order('created_at', { ascending: false });
     if (error) return { orgs: [] };
 
+    const used = await Promise.all((orgs || []).map(o => db.countMonthlyDocs(o.id).catch(() => o.plan_doc_used)));
     return {
-      orgs: (orgs || []).map(o => ({
+      orgs: (orgs || []).map((o, i) => ({
         ...o,
+        plan_doc_used: used[i],
         status: o.active === false ? 'suspended' : 'active',
-        mrr: PLAN_MRR[o.plan] ?? 0,
+        mrr: o.stripe_subscription_id ? (PLANS[o.plan]?.price_monthly ?? 0) : 0,
+        stripe_subscription_id: undefined, // nur intern für den MRR,
         compliance: 100,
         open_errors: 0,
         pending_inbound: 0,

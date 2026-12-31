@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, Component } from "react";
 import OnboardingWizard from "./OnboardingWizard.jsx";
+import BillingTab, { planChoice } from "./Billing.jsx";
 import { T, F, CSS } from "./theme.js"; class PortalErrorBoundary extends Component{constructor(p){super(p);this.state={err:false};}static getDerivedStateFromError(){return{err:true};}componentDidCatch(e,i){console.error('Portal crash:',e,i);}render(){if(this.state.err)return(<div style={{padding:40,textAlign:'center',color:T.textMuted}}><div style={{fontSize:40}}>⚠️</div><h3 style={{color:T.textPrimary,marginTop:8}}>Kanzlei-Portal nicht verfügbar</h3><p>Ein Fehler ist aufgetreten. Bitte laden Sie die Seite neu.</p><button onClick={()=>this.setState({err:false})} style={{marginTop:16,padding:'10px 20px',background:T.accent,color:'#fff',border:'none',borderRadius:8,cursor:'pointer'}}>Erneut versuchen</button></div>);return this.props.children;}}
 
 /* ═══════════════════════════════════════════════════════════════
@@ -26,7 +27,7 @@ const api={
   async req(method,path,body){
     const headers={"Content-Type":"application/json"};
     if(this._token)headers["Authorization"]=`Bearer ${this._token}`;
-    try{const res=await fetch(`${API_BASE}${path}`,{method,headers,body:body?JSON.stringify(body):undefined});const data=await res.json();if(!res.ok){const e=new Error(data.error||`HTTP ${res.status}`);e.status=res.status;e.validation=data.validation||null;throw e;}return data;}
+    try{const res=await fetch(`${API_BASE}${path}`,{method,headers,body:body?JSON.stringify(body):undefined});const data=await res.json();if(!res.ok){const e=new Error(data.error||`HTTP ${res.status}`);e.status=res.status;e.validation=data.validation||null;e.code=data.code||null;throw e;}return data;}
     catch(err){if(err.message.includes("fetch"))throw new Error("");throw err;}
   },
   get:(p)=>api.req("GET",p),post:(p,b)=>api.req("POST",p,b),patch:(p,b)=>api.req("PATCH",p,b),del:(p)=>api.req("DELETE",p),
@@ -94,7 +95,9 @@ const api={
   getCashflowStats:()=>api.get('/invoices/cashflow-stats'),
   getInboundStats:()=>api.get('/inbound/stats'),
   // Payments
-  createCheckout:(plan,billing='monthly')=>api.post('/payments/checkout',{plan,billing}),
+  createCheckout:(plan,billing='monthly',confirm_change=false)=>api.post('/payments/checkout',{plan,billing,confirm_change}),
+  confirmCheckout:(session_id)=>api.post('/payments/confirm',{session_id}),
+  getSubscription:()=>api.get('/payments/subscription'),
   openBillingPortal:()=>api.post('/payments/portal',{}),
   getPlans:()=>api.get('/payments/plans'),
 };
@@ -760,7 +763,7 @@ function Landing({onEnter,onLegal=()=>{}}){
             <button onClick={()=>setBillingYearly(false)} style={{padding:'6px 16px',borderRadius:6,border:'none',fontSize:13,fontWeight:600,cursor:'pointer',background:!billingYearly?T.bg:'transparent',color:!billingYearly?T.textPrimary:T.textMuted,boxShadow:!billingYearly?T.shadow1:'none',transition:'all .15s',fontFamily:F.ui}}>Monatlich</button>
             <button onClick={()=>setBillingYearly(true)} style={{padding:'6px 16px',borderRadius:6,border:'none',fontSize:13,fontWeight:600,cursor:'pointer',background:billingYearly?T.bg:'transparent',color:billingYearly?T.textPrimary:T.textMuted,boxShadow:billingYearly?T.shadow1:'none',transition:'all .15s',fontFamily:F.ui,display:'flex',alignItems:'center',gap:6}}>
               Jährlich
-              <span style={{fontSize:10.5,fontWeight:700,color:'#fff',background:T.green,padding:'1px 7px',borderRadius:10}}>-20%</span>
+              <span style={{fontSize:10.5,fontWeight:700,color:'#fff',background:T.green,padding:'1px 7px',borderRadius:10}}>bis −20 %</span>
             </button>
           </div>
         </div>
@@ -841,7 +844,7 @@ function Landing({onEnter,onLegal=()=>{}}){
                 </div>
 
                 {/* CTA */}
-                <button onClick={()=>onEnter(p.key)} style={{marginTop:16,width:'100%',display:'flex',justifyContent:'center',alignItems:'center',gap:5,background:isFeatured?'rgba(255,255,255,.12)':'transparent',color:isFeatured?'#fff':T.accent,border:isFeatured?'1px solid rgba(255,255,255,.2)':`1px solid ${T.accentPale}`,padding:'11px',fontSize:13.5,fontWeight:600,borderRadius:10,cursor:'pointer',fontFamily:F.ui,transition:'all .15s'}} onMouseEnter={e=>{e.currentTarget.style.opacity='.8';}} onMouseLeave={e=>{e.currentTarget.style.opacity='1';}}>
+                <button onClick={()=>onEnter(p.key,billingYearly?'yearly':'monthly')} style={{marginTop:16,width:'100%',display:'flex',justifyContent:'center',alignItems:'center',gap:5,background:isFeatured?'rgba(255,255,255,.12)':'transparent',color:isFeatured?'#fff':T.accent,border:isFeatured?'1px solid rgba(255,255,255,.2)':`1px solid ${T.accentPale}`,padding:'11px',fontSize:13.5,fontWeight:600,borderRadius:10,cursor:'pointer',fontFamily:F.ui,transition:'all .15s'}} onMouseEnter={e=>{e.currentTarget.style.opacity='.8';}} onMouseLeave={e=>{e.currentTarget.style.opacity='1';}}>
                   {p.cta} →
                 </button>
               </div>
@@ -1126,14 +1129,14 @@ function AppShell({user,org,nav,setNav,onLogout,onAdmin,onSearch,onNewInvoice,ch
   const isAdmin=["owner","admin","super_admin"].includes(user?.role);
 
   const NavBtn=({k,label})=>(
-    <button className={`nav-item ${nav===k?"active":""}`} onClick={()=>go(k)} title={collapsed?label:undefined} aria-current={nav===k?"page":undefined}>
+    <button className={`nav-item ${nav===k||(k==="settings"&&nav==="settings-billing")?"active":""}`} onClick={()=>go(k)} title={collapsed?label:undefined} aria-current={nav===k?"page":undefined}>
       {NAV_ICONS[k]||NAV_ICONS.dashboard}<span className="nav-label" style={{flex:1}}>{label}</span>
       {k==="steuerberater"&&!hasKanzlei&&<span className="nav-label" style={{fontSize:10,background:"rgba(45,212,191,.16)",color:T.tealBright,borderRadius:999,padding:"1px 7px",fontWeight:600,letterSpacing:".02em"}}>PRO</span>}
     </button>
   );
   const orgInitials=(org?.name||"–").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
   const userInitials=(user?.full_name||"U").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
-  const pageTitle={"dashboard":"Übersicht","invoices":"Ausgang","scanner":"Scan & Import","inbound":"Eingang","belege":"Belege & Aufträge","artikel":"Artikel & Leistungen","kunden":"Kunden","steuerberater":"Kanzlei-Portal","archive":"Archiv","settings":"Einstellungen","ki":"KI-Berater","drafts":"Entwürfe","settings-team":"Benutzer","erp-mm":"ERP · Materialwirtschaft","erp-pp":"ERP · Produktion","erp-co":"ERP · Controlling","erp-hcm":"ERP · Personal","erp-crm":"ERP · CRM","erp-pm":"ERP · Projekte","erp-qm":"ERP · Qualität","erp-dms":"ERP · Dokumente"}[nav]||nav;
+  const pageTitle={"dashboard":"Übersicht","invoices":"Ausgang","scanner":"Scan & Import","inbound":"Eingang","belege":"Belege & Aufträge","artikel":"Artikel & Leistungen","kunden":"Kunden","steuerberater":"Kanzlei-Portal","archive":"Archiv","settings":"Einstellungen","settings-billing":"Einstellungen","ki":"KI-Berater","drafts":"Entwürfe","settings-team":"Benutzer","erp-mm":"ERP · Materialwirtschaft","erp-pp":"ERP · Produktion","erp-co":"ERP · Controlling","erp-hcm":"ERP · Personal","erp-crm":"ERP · CRM","erp-pm":"ERP · Projekte","erp-qm":"ERP · Qualität","erp-dms":"ERP · Dokumente"}[nav]||nav;
 
   return(<div style={{display:"flex",minHeight:"100vh",background:T.bgSubtle}}>
     {mobileNav&&<div className="mobile-nav-overlay" onClick={()=>setMobileNav(false)}/>}
@@ -1168,7 +1171,7 @@ function AppShell({user,org,nav,setNav,onLogout,onAdmin,onSearch,onNewInvoice,ch
         {org&&<div className="sb-hide" style={{background:T.sideCard,border:`1px solid ${T.sideBorder}`,borderRadius:12,padding:14,marginBottom:12,display:"flex",flexDirection:"column",gap:10}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline"}}>
             <span style={{fontSize:12.5,fontWeight:600,color:T.sideText}}>Belege diesen Monat</span>
-            <span style={{fontSize:12,color:T.sideMuted}} className="num">{org.plan_doc_used||0} / {org.plan_doc_limit||10}</span>
+            <span style={{fontSize:12,color:T.sideMuted}} className="num">{org.plan_doc_used||0}{org.plan_doc_limit>=99999?" · unbegrenzt":` / ${org.plan_doc_limit||10}`}</span>
           </div>
           <div className="progress"><div className="progress-fill" style={{width:`${pct}%`,background:pct>=90?T.red:`linear-gradient(90deg,${T.accentBright},${T.tealBright})`}}/></div>
         </div>}
@@ -3952,7 +3955,7 @@ function ApiSettingsTab({org,notify}){
   );
 }
 
-function SettingsScreen({user,org,notify,initialTab}){
+function SettingsScreen({user,org,notify,initialTab,onOrgChange}){
   const inboundAddress = org?.inbound_email || (org?.inbound_email_slug ? `${org.inbound_email_slug}@rechnungen.invoiq.de` : null);
   const[tab,setTab]   = useState(initialTab||'company');
   useEffect(()=>{if(initialTab)setTab(initialTab);},[initialTab]);
@@ -4012,8 +4015,9 @@ function SettingsScreen({user,org,notify,initialTab}){
   const save=async()=>{
     setSaving(true);
     try{
-      await api.saveSettings(form);
-      notify('Gespeichert ✓','success');
+      const d=await api.saveSettings(form);
+      onOrgChange?.();
+      notify(d?.inbound_email_changed?`Gespeichert. Neue Empfangsadresse: ${d.inbound_email}. Die bisherige bleibt gültig.`:'Gespeichert ✓','success');
     }catch(e){
       notify(e.message||'Fehler beim Speichern','error');
     }finally{
@@ -4021,7 +4025,7 @@ function SettingsScreen({user,org,notify,initialTab}){
     }
   };
 
-  const TABS=[['company','Unternehmen'],['formats','Formate & Versand'],['api','API & Webhooks'],['team','Team'],['billing','Plan & Abrechnung']];
+  const TABS=[['company','Unternehmen'],['formats','Formate & Versand'],['api','API & Webhooks'],['team','Team'],['billing','Tarif & Abrechnung']];
 
   return(
     <div className="fi">
@@ -4299,58 +4303,7 @@ function SettingsScreen({user,org,notify,initialTab}){
             </div>
           )}
 
-          {tab==='billing'&&(
-            <div style={{display:'flex',flexDirection:'column',gap:14}}>
-              <div className="card" style={{padding:22}}>
-                <div style={{fontSize:13,fontWeight:700,color:T.textPrimary,marginBottom:14,paddingBottom:12,borderBottom:`1px solid ${T.bgBorder}`}}>Aktueller Plan</div>
-                <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:16}}>
-                  <div>
-                    <div style={{fontSize:22,fontWeight:800,color:T.textPrimary,letterSpacing:'-.03em',marginBottom:4}}>{org?.plan?.toUpperCase()||'FREE'}</div>
-                    <div style={{fontSize:13.5,color:T.textSecondary}}>{org?.plan_doc_limit||10} Dokumente/Monat · monatlich kündbar</div>
-                  </div>
-                  <div style={{display:'flex',gap:8}}>
-                    <button className="btn btn-ghost" onClick={async()=>{
-                      try{
-                        const d = await api.openBillingPortal();
-                        if(d.portal_url) window.open(d.portal_url,'_blank');
-                      }catch(e){notify(e.message,'error');}
-                    }}>Abrechnung verwalten</button>
-                    <button className="btn btn-primary" onClick={async()=>{
-                      try{
-                        const currentPlan = (org?.plan||'free').toLowerCase();
-                        if(currentPlan==='enterprise'){ notify('Sie haben bereits den höchsten Plan','info'); return; }
-                        const nextPlan = currentPlan==='free'?'starter':currentPlan==='starter'?'business':'enterprise';
-                        const d = await api.createCheckout(nextPlan,'monthly');
-                        if(d.checkout_url) window.location.href = d.checkout_url;
-                      }catch(e){notify(e.message,'error');}
-                    }}>Upgrade →</button>
-                  </div>
-                </div>
-                <div style={{marginBottom:14}}>
-                  <div style={{display:'flex',justifyContent:'space-between',fontSize:12,color:T.textMuted,marginBottom:5}}>
-                    <span>Dokumente diesen Monat</span>
-                    <span style={{fontWeight:600,color:T.textPrimary}}>{org?.plan_doc_used||0} / {org?.plan_doc_limit||100}</span>
-                  </div>
-                  <div className="progress"><div className="progress-fill" style={{width:`${Math.min(100,((org?.plan_doc_used||0)/(org?.plan_doc_limit||10))*100)}%`}}/></div>
-                </div>
-                <div style={{background:T.bgSubtle,borderRadius:6,padding:'10px 14px',fontSize:12.5,color:T.textSecondary,border:`1px solid ${T.bgBorder}`}}>
-                  <strong style={{color:T.textPrimary}}>Überschreitung:</strong> Zusätzliche Rechnungen werden mit 0,50€/Rechnung berechnet — kein Zwangsupgrade.
-                </div>
-              </div>
-              <div className="card" style={{padding:22}}>
-                <div style={{fontSize:13,fontWeight:700,color:T.textPrimary,marginBottom:14,paddingBottom:12,borderBottom:`1px solid ${T.bgBorder}`}}>Zahlungshistorie & Kündigung</div>
-                <div style={{fontSize:13,color:T.textSecondary,lineHeight:1.6}}>
-                  Rechnungen, Zahlungsmethoden und Kündigung verwalten Sie sicher im Stripe-Kundenportal — jederzeit, ohne Mindestlaufzeit.
-                </div>
-                <button className="btn btn-ghost" style={{marginTop:12}} onClick={async()=>{
-                  try{
-                    const d = await api.openBillingPortal();
-                    if(d.portal_url) window.open(d.portal_url,'_blank');
-                  }catch(e){notify(e.message,'error');}
-                }}>Stripe-Kundenportal öffnen →</button>
-              </div>
-            </div>
-          )}
+          {tab==='billing'&&<BillingTab api={api} org={org} notify={notify} onOrgChange={onOrgChange}/>}
         </div>
       </div>
     </div>
@@ -4443,7 +4396,7 @@ function AdminOverview({notify,isSuper}){
                 <td data-label="Kunde" data-m="title"><div style={{display:"flex",alignItems:"center",gap:8}}><div className="avatar">{(org.name||"?")[0]}</div><div><div style={{fontWeight:600,fontSize:13}}>{org.name}</div><div style={{fontSize:10.5,color:T.textMuted}}>{org.vat_id||org.slug}</div></div></div></td>
                 <td data-label="Plan"><StatusBadge status={org.plan}/></td>
                 <td data-label="Status" data-m="status"><StatusBadge status={org.status||"active"}/></td>
-                <td data-label="Dokumente"><div style={{fontSize:12.5}}>{fmtNum(org.plan_doc_used||0)}/{fmtNum(org.plan_doc_limit||100)}</div><div className="progress" style={{width:60,marginTop:3}}><div className="progress-fill" style={{width:`${Math.min(100,((org.plan_doc_used||0)/(org.plan_doc_limit||100))*100)}%`}}/></div></td>
+                <td data-label="Dokumente"><div style={{fontSize:12.5}}>{fmtNum(org.plan_doc_used||0)}{org.plan_doc_limit>=99999?" · unbegrenzt":`/${fmtNum(org.plan_doc_limit||100)}`}</div><div className="progress" style={{width:60,marginTop:3}}><div className="progress-fill" style={{width:`${Math.min(100,((org.plan_doc_used||0)/(org.plan_doc_limit||100))*100)}%`}}/></div></td>
                 <td data-label="MRR" data-m="amount" style={{fontWeight:600}}>{fmtEUR(org.mrr||0)}</td>
               </tr>)}</tbody>
             </table>
@@ -4675,7 +4628,7 @@ function SteuerberaterPortal({ user, org, notify, onBack }) {
           </div>
           {pct > 80 && (
             <div style={{ marginTop: 10, padding: '8px 12px', background: T.amberBg, border: `1px solid ${T.amberBdr}`, borderRadius: 6, fontSize: 12.5, color: T.amber }}>
-              ⚠ Nähert sich dem Limit — der Mandant kann seinen Plan unter Einstellungen → Plan & Abrechnung upgraden.
+              ⚠ Nähert sich dem Limit — der Mandant kann seinen Plan unter Einstellungen → Tarif & Abrechnung upgraden.
             </div>
           )}
         </div>
@@ -5192,8 +5145,11 @@ function InstallPrompt(){
   );
 }
 
+// Direktlinks auf Rechtstexte (/agb, /datenschutz, /impressum), u. a. aus Stripe
+const isLegalPath=()=>/^\/(agb|datenschutz|impressum)\/?$/.test(window.location.pathname);
+
 export default function App(){
-  const[screen,setScreen]=useState(()=>{const p=window.location.pathname;if(p.startsWith('/reset-password'))return'reset';if(p==='/register'||p.startsWith('/register'))return'auth';if(api._token)return'loading';return'landing';}); // loading|landing|auth|reset|app|admin|onboarding|impressum|datenschutz|agb
+  const[screen,setScreen]=useState(()=>{const p=window.location.pathname;if(p.startsWith('/reset-password'))return'reset';if(p==='/register'||p.startsWith('/register'))return'auth';if(isLegalPath())return p.slice(1).replace(/\/$/,'');if(api._token)return'loading';return'landing';}); // loading|landing|auth|reset|app|admin|onboarding|impressum|datenschutz|agb
 const[mode,setMode]=useState(()=>{const p=window.location.pathname;return(p==='/register'||p.startsWith('/register'))?'register':'login';});
   const[nav,setNav]=useState("dashboard");
   const[subNav,setSubNav]=useState(null);
@@ -5206,14 +5162,33 @@ const[mode,setMode]=useState(()=>{const p=window.location.pathname;return(p==='/
   const notify=(msg,type="info")=>setToast({msg,type});
   const onNav=(page,sub=null)=>{setNav(page);setSubNav(sub);window.scrollTo(0,0);};
 
+  const refreshOrg=()=>api.me().then(d=>{setUser(d.user);setOrg(d.org);return d.org;}).catch(()=>{});
+
+  // Rückkehr von Stripe: ?checkout=success&session_id=… | ?checkout=cancelled | ?open=billing
+  const handleReturn=async()=>{
+    const q=new URLSearchParams(window.location.search);
+    const checkout=q.get('checkout');
+    if(!checkout&&q.get('open')!=='billing')return;
+    window.history.replaceState(null,'',window.location.pathname);
+    if(checkout==='success'){
+      try{
+        const d=await api.confirmCheckout(q.get('session_id'));
+        if(d.active)notify(`Tarif ${d.plan_name} ist freigeschaltet. Vielen Dank.`,'success');
+        else notify('Die Zahlung wird noch verarbeitet. Der Tarif wird automatisch freigeschaltet.','info');
+      }catch(e){notify(e.message||'Die Buchung konnte noch nicht bestätigt werden.','error');}
+      await refreshOrg();
+    }else if(checkout==='cancelled')notify('Buchung abgebrochen. Es wurde nichts berechnet.','info');
+    setNav('settings-billing');
+  };
+
   useEffect(()=>{
     const token=typeof localStorage!=="undefined"&&localStorage.getItem("invoiq_token");
-    if(token){api.setToken(token);api.me().then(d=>{setUser(d.user);setOrg(d.org);setScreen("app");}).catch((e)=>{
+    if(token){api.setToken(token);api.me().then(d=>{setUser(d.user);setOrg(d.org);if(!isLegalPath())setScreen("app");handleReturn();}).catch((e)=>{
       // Nur bei abgelaufener/ungültiger Sitzung (401/403) abmelden. Bei fehlender
       // Verbindung (z. B. offline gestartete PWA) bleibt das Token erhalten.
       if(e&&(e.status===401||e.status===403)){if(typeof localStorage!=="undefined")localStorage.removeItem("invoiq_token");api.setToken(null);}
       else notify("Keine Verbindung zum Server – bitte Internetverbindung prüfen","error");
-      setScreen("landing");});}
+      if(!isLegalPath())setScreen("landing");});}
     else if(screen==="loading"){setScreen("landing");}
   },[]);
 
@@ -5223,7 +5198,7 @@ const[mode,setMode]=useState(()=>{const p=window.location.pathname;return(p==='/
       const fn=mode==="login"?api.login:api.register;const d=await fn(form);
       api.setToken(d.access_token);setUser(d.user);setOrg(d.org);
       const isNew=!d.org?.onboarding_completed&&typeof localStorage!=="undefined"&&!localStorage.getItem("invoiq_onboarding_done");
-      if(isNew&&mode==="register"){setScreen("onboarding");}else{setScreen("app");setNav("dashboard");}
+      if(isNew&&mode==="register"){setScreen("onboarding");}else{setScreen("app");setNav(planChoice.get()?"settings-billing":"dashboard");}
       notify(`Willkommen${d.user.full_name?`, ${d.user.full_name.split(" ")[0]}`:""}!`,"success");
     }catch(e){
       // Kein Fake-Fallback: ein fehlgeschlagener Login darf niemals eine
@@ -5250,13 +5225,13 @@ const[mode,setMode]=useState(()=>{const p=window.location.pathname;return(p==='/
         </div>
       </div>
     )}
-    {screen==="landing"&&<Landing onEnter={(plan)=>{if(plan==='login'){setMode('login');setScreen('auth');return;}if(plan)localStorage.setItem('invoiq_selected_plan',plan);if(api._token){setScreen("app");}else{setMode("register");setScreen("auth");}}} onLegal={(s)=>{setScreen(s);window.scrollTo(0,0);}}/>}
+    {screen==="landing"&&<Landing onEnter={(plan,billing)=>{if(plan==='login'){setMode('login');setScreen('auth');return;}if(plan)planChoice.set(plan,billing);if(api._token){setScreen("app");if(planChoice.get())setNav('settings-billing');}else{setMode("register");setScreen("auth");}}} onLegal={(s)=>{setScreen(s);window.scrollTo(0,0);}}/>}
     {screen==="impressum"&&<Impressum onBack={()=>setScreen("landing")}/>}
     {screen==="datenschutz"&&<Datenschutz onBack={()=>setScreen("landing")}/>}
     {screen==="agb"&&<AGB onBack={()=>setScreen("landing")}/>}
     {screen==="auth"&&<Auth mode={mode} onSwitch={()=>setMode(m=>m==="login"?"register":"login")} onSuccess={handleAuth} loading={loading} notify={notify}/>}
     {screen==="reset"&&<ResetPassword notify={notify} onDone={()=>{window.history.replaceState(null,'','/');setMode('login');setScreen('auth');}}/>}
-    {screen==="onboarding"&&<OnboardingWizard user={user} onComplete={data=>{if(typeof localStorage!=="undefined")localStorage.setItem("invoiq_onboarding_done","true");if(data.org_name&&org)setOrg(p=>({...p,name:data.org_name}));setScreen("app");setNav("dashboard");notify("Setup abgeschlossen — willkommen bei invoiq! 🎉","success");}}/>}
+    {screen==="onboarding"&&<OnboardingWizard user={user} org={org} onComplete={data=>{if(typeof localStorage!=="undefined")localStorage.setItem("invoiq_onboarding_done","true");refreshOrg();setScreen("app");setNav(data.open_billing||planChoice.get()?"settings-billing":"dashboard");notify("Einrichtung abgeschlossen. Willkommen bei invoiq.","success");}}/>}
     {screen==="app"&&<AppShell user={user} org={org} nav={nav} setNav={setNav} onNewInvoice={()=>onNav("invoices","create")} onLogout={handleLogout} onSearch={(q)=>{setGlobalSearch(q);setNav("invoices");window.scrollTo(0,0);}} onAdmin={()=>{setAdminNav("overview");setScreen("admin");}}>
       {nav==="dashboard"&&<Dashboard user={user} org={org} notify={notify} onNav={onNav}/>}
       {nav==="invoices"&&<Invoices notify={notify} initialView={subNav} onNavDone={()=>setSubNav(null)} searchQuery={globalSearch} onClearSearch={()=>setGlobalSearch(null)}/>}
@@ -5275,15 +5250,16 @@ const[mode,setMode]=useState(()=>{const p=window.location.pathname;return(p==='/
                   <div style={{width:64,height:64,borderRadius:16,background:T.accentLight,display:'flex',alignItems:'center',justifyContent:'center',fontSize:28}}>🔒</div>
                   <div style={{fontSize:20,fontWeight:700,color:T.textPrimary,letterSpacing:'-.02em'}}>Kanzlei-Portal</div>
                   <div style={{fontSize:14,color:T.textMuted,maxWidth:380,lineHeight:1.6}}>
-                    Das Kanzlei-Portal ist ab dem Business-Plan verfügbar. Verwalte alle Mandanten zentral und exportiere DATEV mit einem Klick.
+                    Das Kanzlei-Portal ist ab dem Tarif Plus verfügbar. Verwalte alle Mandanten zentral und exportiere DATEV mit einem Klick.
                   </div>
-                  <button className="btn btn-primary" onClick={()=>setNav('settings')} style={{marginTop:8}}>Plan upgraden →</button>
+                  <button className="btn btn-primary" onClick={()=>setNav('settings-billing')} style={{marginTop:8}}>Tarif wählen →</button>
                 </div>
           )}
       {nav==="archive"&&<ArchiveScreen notify={notify}/>}
       {nav==="webhooks"&&<Placeholder title="Webhooks" sub="invoice.created · invoice.sent · invoice.delivered" icon="⚡"/>}
-      {nav==="settings"&&<SettingsScreen user={user} org={org} notify={notify}/>}
-      {nav==="settings-team"&&<SettingsScreen user={user} org={org} notify={notify} initialTab="team"/>}
+      {nav==="settings"&&<SettingsScreen user={user} org={org} notify={notify} onOrgChange={refreshOrg}/>}
+      {nav==="settings-billing"&&<SettingsScreen user={user} org={org} notify={notify} onOrgChange={refreshOrg} initialTab="billing"/>}
+      {nav==="settings-team"&&<SettingsScreen user={user} org={org} notify={notify} onOrgChange={refreshOrg} initialTab="team"/>}
     </AppShell>}
     {screen==="admin"&&<AdminShell user={user} org={org} nav={adminNav} setNav={setAdminNav} onBack={()=>setScreen("app")}>
       {adminNav==="overview"&&<AdminOverview notify={notify} isSuper={isSuper}/>}
